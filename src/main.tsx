@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import App from './App'
 import {initTheme} from './theme'
 import './index.css'
+import 'katex/dist/katex.min.css'
 
 initTheme()
 

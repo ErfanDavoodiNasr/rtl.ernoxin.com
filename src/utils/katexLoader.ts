@@ -1,4 +1,4 @@
-/** Lazy-load KaTeX CSS + mhchem + rehype plugin only when math/chem is present. */
+/** Lazy-load math processing only when math/chem is present. KaTeX CSS is global. */
 
 type RehypePlugin = unknown
 
@@ -9,10 +9,7 @@ export async function loadKatexPlugin(): Promise<RehypePlugin> {
     if (cached) return cached
     if (!loading) {
         loading = (async () => {
-            await Promise.all([
-                import('katex/dist/katex.min.css'),
-                import('katex/contrib/mhchem'),
-            ])
+            await import('katex/contrib/mhchem')
             const mod = await import('rehype-katex')
             cached = mod.default
             return cached

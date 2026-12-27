@@ -1,63 +1,63 @@
+
 <!doctype html>
 <html lang="en">
 
 <head>
     <title>Code coverage report for utils/historyStore.ts</title>
-    <meta charset="utf-8"/>
-    <link href="../prettify.css" rel="stylesheet"/>
-    <link href="../base.css" rel="stylesheet"/>
-    <link href="../favicon.png" rel="shortcut icon" type="image/x-icon"/>
-    <meta content="width=device-width, initial-scale=1" name="viewport"/>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../prettify.css" />
+    <link rel="stylesheet" href="../base.css" />
+    <link rel="shortcut icon" type="image/x-icon" href="../favicon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <style type='text/css'>
         .coverage-summary .sorter {
             background-image: url(../sort-arrow-sprite.png);
         }
     </style>
 </head>
-
+    
 <body>
 <div class='wrapper'>
     <div class='pad1'>
         <h1><a href="../index.html">All files</a> / <a href="index.html">utils</a> historyStore.ts</h1>
         <div class='clearfix'>
-
+            
             <div class='fl pad1y space-right2'>
                 <span class="strong">71.5% </span>
                 <span class="quiet">Statements</span>
                 <span class='fraction'>143/200</span>
             </div>
-
-
+        
+            
             <div class='fl pad1y space-right2'>
                 <span class="strong">85.29% </span>
                 <span class="quiet">Branches</span>
                 <span class='fraction'>58/68</span>
             </div>
-
-
+        
+            
             <div class='fl pad1y space-right2'>
                 <span class="strong">93.75% </span>
                 <span class="quiet">Functions</span>
                 <span class='fraction'>15/16</span>
             </div>
-
-
+        
+            
             <div class='fl pad1y space-right2'>
                 <span class="strong">71.5% </span>
                 <span class="quiet">Lines</span>
                 <span class='fraction'>143/200</span>
             </div>
-
-
+        
+            
         </div>
         <p class="quiet">
-            Press <em>n</em> or <em>j</em> to go to the next uncovered block, <em>b</em>, <em>p</em> or <em>k</em> for
-            the previous block.
+            Press <em>n</em> or <em>j</em> to go to the next uncovered block, <em>b</em>, <em>p</em> or <em>k</em> for the previous block.
         </p>
         <template id="filterTemplate">
             <div class="quiet">
                 Filter:
-                <input id="fileSearch" type="search">
+                <input type="search" id="fileSearch">
             </div>
         </template>
     </div>
@@ -581,11 +581,11 @@
  */
 import {
     HISTORY_KEY,
+    type HistoryEntry,
     isQuotaExceededError,
     loadHistoryLimit,
     normalizeHistoryLimit,
     saveHistoryLimit,
-    type HistoryEntry,
 } from './storageUtils'
 &nbsp;
 export const HISTORY_DB_NAME = 'arnooxine-history'
@@ -606,7 +606,7 @@ export type HistoryWriteResult = {
     reason?: 'quota' | 'unavailable'
 }
 &nbsp;
-type RevisionRow = HistoryEntry &amp; {hash: string}
+type RevisionRow = HistoryEntry &amp; { hash: string }
 &nbsp;
 let dbPromise: Promise&lt;IDBDatabase&gt; | null = null
 let memoryFallback: RevisionRow[] | null = null
@@ -623,54 +623,51 @@ function simpleHash(text: string): string {
 }
 &nbsp;
 function openDb(): Promise&lt;IDBDatabase&gt; {
-    if (memoryFallback) <span class="branch-0 cbranch-no" title="branch not covered">{</span>
-<span class="cstat-no" title="statement not covered">        return Promise.reject(new Error('idb-unavailable'))</span>
-<span class="cstat-no" title="statement not covered">    }</span>
-    if (dbPromise) <span class="branch-0 cbranch-no" title="branch not covered">return dbPromise</span>
+    if (memoryFallback) <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >        return Promise.reject(new Error('idb-unavailable'))</span>
+<span class="cstat-no" title="statement not covered" >    }</span>
+    if (dbPromise) <span class="branch-0 cbranch-no" title="branch not covered" >return dbPromise</span>
     if (typeof indexedDB === 'undefined') {
         memoryFallback = []
         return Promise.reject(new Error('idb-unavailable'))
-<span class="branch-0 cbranch-no" title="branch not covered">    }</span>
+<span class="branch-0 cbranch-no" title="branch not covered" >    }</span>
 &nbsp;
-<span class="cstat-no" title="statement not covered">    dbPromise = new Promise((resolve, reject) =&gt; {</span>
-<span class="cstat-no" title="statement not covered">        let req: IDBOpenDBRequest</span>
-<span class="cstat-no" title="statement not covered">        try {</span>
-<span class="cstat-no" title="statement not covered">            req = indexedDB.open(HISTORY_DB_NAME, HISTORY_DB_VERSION)</span>
-<span class="cstat-no" title="statement not covered">        } catch (err) {</span>
-<span class="cstat-no" title="statement not covered">            memoryFallback = []</span>
-<span class="cstat-no" title="statement not covered">            reject(err)</span>
-<span class="cstat-no" title="statement not covered">            return</span>
-<span class="cstat-no" title="statement not covered">        }</span>
-<span class="cstat-no" title="statement not covered">        req.onupgradeneeded = () =&gt; {</span>
-<span class="cstat-no" title="statement not covered">            const db = req.result</span>
-<span class="cstat-no"
-      title="statement not covered">            if (!db.objectStoreNames.contains(HISTORY_STORE)) {</span>
-<span class="cstat-no" title="statement not covered">                const store = db.createObjectStore(HISTORY_STORE, {keyPath: 'id'})</span>
-<span class="cstat-no" title="statement not covered">                store.createIndex('savedAt', 'savedAt', {unique: false})</span>
-<span class="cstat-no"
-      title="statement not covered">                store.createIndex('hash', 'hash', {unique: false})</span>
-<span class="cstat-no" title="statement not covered">            }</span>
-<span class="cstat-no" title="statement not covered">        }</span>
-<span class="cstat-no" title="statement not covered">        req.onsuccess = () =&gt; resolve(req.result)</span>
-<span class="cstat-no" title="statement not covered">        req.onerror = () =&gt; {</span>
-<span class="cstat-no" title="statement not covered">            memoryFallback = []</span>
-<span class="cstat-no"
-      title="statement not covered">            reject(req.error ?? new Error('idb-open-failed'))</span>
-<span class="cstat-no" title="statement not covered">        }</span>
-<span class="cstat-no" title="statement not covered">    })</span>
+<span class="cstat-no" title="statement not covered" >    dbPromise = new Promise((resolve, reject) =&gt; {</span>
+<span class="cstat-no" title="statement not covered" >        let req: IDBOpenDBRequest</span>
+<span class="cstat-no" title="statement not covered" >        try {</span>
+<span class="cstat-no" title="statement not covered" >            req = indexedDB.open(HISTORY_DB_NAME, HISTORY_DB_VERSION)</span>
+<span class="cstat-no" title="statement not covered" >        } catch (err) {</span>
+<span class="cstat-no" title="statement not covered" >            memoryFallback = []</span>
+<span class="cstat-no" title="statement not covered" >            reject(err)</span>
+<span class="cstat-no" title="statement not covered" >            return</span>
+<span class="cstat-no" title="statement not covered" >        }</span>
+<span class="cstat-no" title="statement not covered" >        req.onupgradeneeded = () =&gt; {</span>
+<span class="cstat-no" title="statement not covered" >            const db = req.result</span>
+<span class="cstat-no" title="statement not covered" >            if (!db.objectStoreNames.contains(HISTORY_STORE)) {</span>
+<span class="cstat-no" title="statement not covered" >                const store = db.createObjectStore(HISTORY_STORE, {keyPath: 'id'})</span>
+<span class="cstat-no" title="statement not covered" >                store.createIndex('savedAt', 'savedAt', {unique: false})</span>
+<span class="cstat-no" title="statement not covered" >                store.createIndex('hash', 'hash', {unique: false})</span>
+<span class="cstat-no" title="statement not covered" >            }</span>
+<span class="cstat-no" title="statement not covered" >        }</span>
+<span class="cstat-no" title="statement not covered" >        req.onsuccess = () =&gt; resolve(req.result)</span>
+<span class="cstat-no" title="statement not covered" >        req.onerror = () =&gt; {</span>
+<span class="cstat-no" title="statement not covered" >            memoryFallback = []</span>
+<span class="cstat-no" title="statement not covered" >            reject(req.error ?? new Error('idb-open-failed'))</span>
+<span class="cstat-no" title="statement not covered" >        }</span>
+<span class="cstat-no" title="statement not covered" >    })</span>
 &nbsp;
-<span class="cstat-no" title="statement not covered">    return dbPromise</span>
-<span class="cstat-no" title="statement not covered">}</span>
+<span class="cstat-no" title="statement not covered" >    return dbPromise</span>
+<span class="cstat-no" title="statement not covered" >}</span>
 &nbsp;
-<span class="cstat-no" title="statement not covered"><span class="fstat-no" title="function not covered">function idbRequest&lt;T&gt;(req: IDBRequest&lt;T&gt;): Promise&lt;T&gt; {</span></span>
-<span class="cstat-no" title="statement not covered">    return new Promise((resolve, reject) =&gt; {</span>
-<span class="cstat-no" title="statement not covered">        req.onsuccess = () =&gt; resolve(req.result)</span>
-<span class="cstat-no" title="statement not covered">        req.onerror = () =&gt; reject(req.error ?? new Error('idb-request-failed'))</span>
-<span class="cstat-no" title="statement not covered">    })</span>
-<span class="cstat-no" title="statement not covered">}</span>
+<span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >function idbRequest&lt;T&gt;(req: IDBRequest&lt;T&gt;): Promise&lt;T&gt; {</span></span>
+<span class="cstat-no" title="statement not covered" >    return new Promise((resolve, reject) =&gt; {</span>
+<span class="cstat-no" title="statement not covered" >        req.onsuccess = () =&gt; resolve(req.result)</span>
+<span class="cstat-no" title="statement not covered" >        req.onerror = () =&gt; reject(req.error ?? new Error('idb-request-failed'))</span>
+<span class="cstat-no" title="statement not covered" >    })</span>
+<span class="cstat-no" title="statement not covered" >}</span>
 &nbsp;
 function sortNewest(entries: RevisionRow[]): RevisionRow[] {
-    return [...entries].sort((a, b) =&gt; b.savedAt - a.<span class="branch-0 cbranch-no" title="branch not covered">savedAt || b.id.localeCompare(a.id))</span>
+    return [...entries].sort((a, b) =&gt; b.savedAt - a.<span class="branch-0 cbranch-no" title="branch not covered" >savedAt || b.id.localeCompare(a.id))</span>
 }
 &nbsp;
 function toPublic(rows: RevisionRow[]): HistoryEntry[] {
@@ -681,13 +678,13 @@ async function readAllRows(): Promise&lt;RevisionRow[]&gt; {
     if (memoryFallback) return [...memoryFallback]
 &nbsp;
     try {
-        const db = await openDb(<span class="branch-0 cbranch-no" title="branch not covered">)</span>
-<span class="cstat-no" title="statement not covered">        const tx = db.transaction(HISTORY_STORE, 'readonly')</span>
-<span class="cstat-no" title="statement not covered">        const store = tx.objectStore(HISTORY_STORE)</span>
-<span class="cstat-no" title="statement not covered">        const rows = await idbRequest(store.getAll() as IDBRequest&lt;RevisionRow[]&gt;)</span>
-        return Array.isArray(rows) ? <span class="branch-0 cbranch-no" title="branch not covered">rows : []</span>
+        const db = await openDb(<span class="branch-0 cbranch-no" title="branch not covered" >)</span>
+<span class="cstat-no" title="statement not covered" >        const tx = db.transaction(HISTORY_STORE, 'readonly')</span>
+<span class="cstat-no" title="statement not covered" >        const store = tx.objectStore(HISTORY_STORE)</span>
+<span class="cstat-no" title="statement not covered" >        const rows = await idbRequest(store.getAll() as IDBRequest&lt;RevisionRow[]&gt;)</span>
+        return Array.isArray(rows) ? <span class="branch-0 cbranch-no" title="branch not covered" >rows : []</span>
     } catch {
-        if (!memoryFallback) <span class="branch-0 cbranch-no" title="branch not covered">memoryFallback = []</span>
+        if (!memoryFallback) <span class="branch-0 cbranch-no" title="branch not covered" >memoryFallback = []</span>
         return [...memoryFallback]
     }
 }
@@ -703,37 +700,34 @@ async function replaceAllRows(rows: RevisionRow[]): Promise&lt;HistoryWriteResul
     if (memoryFallback) return writeMemory(limited)
 &nbsp;
     const attemptWrite = async (next: RevisionRow[]): Promise&lt;void&gt; =&gt; {
-        const db = await openDb(<span class="branch-0 cbranch-no" title="branch not covered">)</span>
-<span class="cstat-no"
-      title="statement not covered">        const tx = db.transaction(HISTORY_STORE, 'readwrite')</span>
-<span class="cstat-no" title="statement not covered">        const store = tx.objectStore(HISTORY_STORE)</span>
-<span class="cstat-no" title="statement not covered">        store.clear()</span>
-<span class="cstat-no" title="statement not covered">        for (const row of next) store.put(row)</span>
-<span class="cstat-no"
-      title="statement not covered">        await new Promise&lt;void&gt;((resolve, reject) =&gt; {</span>
-<span class="cstat-no" title="statement not covered">            tx.oncomplete = () =&gt; resolve()</span>
-<span class="cstat-no" title="statement not covered">            tx.onerror = () =&gt; reject(tx.error ?? new Error('idb-tx-failed'))</span>
-<span class="cstat-no" title="statement not covered">            tx.onabort = () =&gt; reject(tx.error ?? new Error('idb-tx-aborted'))</span>
-<span class="cstat-no" title="statement not covered">        })</span>
+        const db = await openDb(<span class="branch-0 cbranch-no" title="branch not covered" >)</span>
+<span class="cstat-no" title="statement not covered" >        const tx = db.transaction(HISTORY_STORE, 'readwrite')</span>
+<span class="cstat-no" title="statement not covered" >        const store = tx.objectStore(HISTORY_STORE)</span>
+<span class="cstat-no" title="statement not covered" >        store.clear()</span>
+<span class="cstat-no" title="statement not covered" >        for (const row of next) store.put(row)</span>
+<span class="cstat-no" title="statement not covered" >        await new Promise&lt;void&gt;((resolve, reject) =&gt; {</span>
+<span class="cstat-no" title="statement not covered" >            tx.oncomplete = () =&gt; resolve()</span>
+<span class="cstat-no" title="statement not covered" >            tx.onerror = () =&gt; reject(tx.error ?? new Error('idb-tx-failed'))</span>
+<span class="cstat-no" title="statement not covered" >            tx.onabort = () =&gt; reject(tx.error ?? new Error('idb-tx-aborted'))</span>
+<span class="cstat-no" title="statement not covered" >        })</span>
     }
 &nbsp;
     try {
-        await attemptWrite(limited<span class="branch-0 cbranch-no" title="branch not covered">)</span>
-<span class="cstat-no" title="statement not covered">        return {entries: toPublic(limited), ok: true}</span>
+        await attemptWrite(limited<span class="branch-0 cbranch-no" title="branch not covered" >)</span>
+<span class="cstat-no" title="statement not covered" >        return {entries: toPublic(limited), ok: true}</span>
     } catch (err) {
-        if (isQuotaExceededError(err)) <span class="branch-0 cbranch-no" title="branch not covered">{</span>
-<span class="cstat-no" title="statement not covered">            while (limited.length &gt; 0) {</span>
-<span class="cstat-no" title="statement not covered">                limited = limited.slice(0, -1)</span>
-<span class="cstat-no" title="statement not covered">                try {</span>
-<span class="cstat-no" title="statement not covered">                    await attemptWrite(limited)</span>
-<span class="cstat-no"
-      title="statement not covered">                    return {entries: toPublic(limited), ok: true}</span>
-<span class="cstat-no" title="statement not covered">                } catch (inner) {</span>
-<span class="cstat-no" title="statement not covered">                    if (!isQuotaExceededError(inner)) break</span>
-<span class="cstat-no" title="statement not covered">                }</span>
-<span class="cstat-no" title="statement not covered">            }</span>
-<span class="cstat-no" title="statement not covered">            return {entries: [], ok: false, reason: 'quota'}</span>
-<span class="cstat-no" title="statement not covered">        }</span>
+        if (isQuotaExceededError(err)) <span class="branch-0 cbranch-no" title="branch not covered" >{</span>
+<span class="cstat-no" title="statement not covered" >            while (limited.length &gt; 0) {</span>
+<span class="cstat-no" title="statement not covered" >                limited = limited.slice(0, -1)</span>
+<span class="cstat-no" title="statement not covered" >                try {</span>
+<span class="cstat-no" title="statement not covered" >                    await attemptWrite(limited)</span>
+<span class="cstat-no" title="statement not covered" >                    return {entries: toPublic(limited), ok: true}</span>
+<span class="cstat-no" title="statement not covered" >                } catch (inner) {</span>
+<span class="cstat-no" title="statement not covered" >                    if (!isQuotaExceededError(inner)) break</span>
+<span class="cstat-no" title="statement not covered" >                }</span>
+<span class="cstat-no" title="statement not covered" >            }</span>
+<span class="cstat-no" title="statement not covered" >            return {entries: [], ok: false, reason: 'quota'}</span>
+<span class="cstat-no" title="statement not covered" >        }</span>
         return writeMemory(limited)
     }
 }
@@ -813,7 +807,7 @@ export async function pushHistory(
 &nbsp;
 export async function setHistoryLimitAndTrim(
     limit: number,
-): Promise&lt;{limit: number; entries: HistoryEntry[]; ok: boolean}&gt; {
+): Promise&lt;{ limit: number; entries: HistoryEntry[]; ok: boolean }&gt; {
     const nextLimit = saveHistoryLimit(limit)
     await ensureMigrated()
     const rows = sortNewest(await readAllRows()).slice(0, nextLimit)
@@ -839,21 +833,21 @@ export function resetHistoryMigrationForTests(): void {
 }
 &nbsp;</pre></td></tr></table></pre>
 
-    <div class='push'></div><!-- for sticky footer -->
-</div><!-- /wrapper -->
-<div class='footer quiet pad2 space-top1 center small'>
-    Code coverage generated by
-    <a href="https://istanbul.js.org/" rel="noopener noreferrer" target="_blank">istanbul</a>
-    at 2026-09-11T18:38:31.480Z
-</div>
-<script src="../prettify.js"></script>
-<script>
-    window.onload = function () {
-        prettyPrint();
-    };
-</script>
-<script src="../sorter.js"></script>
-<script src="../block-navigation.js"></script>
-</body>
+                <div class='push'></div><!-- for sticky footer -->
+            </div><!-- /wrapper -->
+            <div class='footer quiet pad2 space-top1 center small'>
+                Code coverage generated by
+                <a href="https://istanbul.js.org/" target="_blank" rel="noopener noreferrer">istanbul</a>
+                at 2026-10-24T18:47:56.189Z
+            </div>
+        <script src="../prettify.js"></script>
+        <script>
+            window.onload = function () {
+                prettyPrint();
+            };
+        </script>
+        <script src="../sorter.js"></script>
+        <script src="../block-navigation.js"></script>
+    </body>
 </html>
     
