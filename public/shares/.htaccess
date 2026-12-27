@@ -1,0 +1,12 @@
+# Disable directory listing for shared documents
+Options -Indexes
+
+# Prevent script execution inside the shares directory
+<FilesMatch "\.(php|php5|php7|php8|phtml|pl|py|jsp|asp|sh|cgi)$">
+    Require all denied
+</FilesMatch>
+
+# Security headers for shared static content
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+</IfModule>
