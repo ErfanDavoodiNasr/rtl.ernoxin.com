@@ -6,3 +6,4 @@ rtl.zip
 .idea
 *.local
 tsconfig.tsbuildinfo
+test-results

@@ -62,8 +62,8 @@ describe('preprocessMarkdown — math / physics / chemistry', () => {
         expect(preprocessMarkdown(String.raw`\(x^2\)`)).toBe('$x^2$')
     })
 
-    it('converts \\[...\\] to display math', () => {
-        expect(preprocessMarkdown(String.raw`\[E=mc^2\]`)).toBe('$$E=mc^2$$')
+    it('converts \\[...\\] to isolated display math', () => {
+        expect(preprocessMarkdown(String.raw`\[E=mc^2\]`).trim()).toBe('$$\nE=mc^2\n$$')
     })
 
     it('wraps bare align environments in $$', () => {
@@ -115,8 +115,69 @@ describe('preprocessMarkdown — math / physics / chemistry', () => {
     it('handles physics-style display math mixed with Persian', () => {
         const input = String.raw`طبق قانون نیوتن داریم: \[ F = ma \]`
         const result = preprocessMarkdown(input)
-        expect(result).toContain('$$ F = ma $$')
+        expect(result).toContain('\n\n$$\nF = ma\n$$\n\n')
         expect(result).toContain('طبق قانون نیوتن')
+    })
+
+    it('does not double-wrap environments already inside $$...$$', () => {
+        const input = [
+            '$$',
+            '\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}',
+            '$$',
+        ].join('\n')
+        const result = preprocessMarkdown(input)
+        const dollarPairs = (result.match(/\$\$/g) || []).length
+        expect(dollarPairs).toBe(2)
+        expect(result).toContain('\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}')
+    })
+
+    it('handles nested matrices and cases inside display math', () => {
+        const input = [
+            '$$',
+            '\\begin{pmatrix}',
+            '1 & \\begin{bmatrix} 2 & 3 \\\\ 4 & 5 \\end{bmatrix} \\\\',
+            '6 & \\begin{cases} x & x > 0 \\\\ -x & x \\le 0 \\end{cases}',
+            '\\end{pmatrix}',
+            '$$',
+        ].join('\n')
+        const result = preprocessMarkdown(input)
+        expect((result.match(/\$\$/g) || []).length).toBe(2)
+        expect(result).toContain('\\begin{bmatrix}')
+        expect(result).toContain('\\begin{cases}')
+    })
+
+    it('does not double-wrap \\ce{} or \\pu{} already inside math blocks', () => {
+        const display = String.raw`$$\ce{H2O} + \ce{CO2} -> \ce{H2CO3}$$`
+        expect(preprocessMarkdown(display).trim()).toBe('$$\n\\ce{H2O} + \\ce{CO2} -> \\ce{H2CO3}\n$$')
+
+        const inline = String.raw`$\text{آب: } \ce{H2O}$`
+        expect(preprocessMarkdown(inline)).toBe(inline)
+    })
+
+    it('wraps bare \\ce{} with nested braces and bare \\pu{} units', () => {
+        expect(preprocessMarkdown(String.raw`یون \ce{Fe2(SO4)3^{2+}}`)).toBe(
+            'یون $\\ce{Fe2(SO4)3^{2+}}$',
+        )
+        expect(preprocessMarkdown(String.raw`شتاب گرانش \pu{9.8 m/s^2} است`)).toBe(
+            'شتاب گرانش $\\pu{9.8 m/s^2}$ است',
+        )
+    })
+
+    it('wraps bare aligned/smallmatrix/Bmatrix/dcases environments', () => {
+        const input = String.raw`\begin{aligned} a &= b \\ c &= d \end{aligned}`
+        const result = preprocessMarkdown(input)
+        expect(result).toContain('$$')
+        expect(result).toContain('\\begin{aligned}')
+    })
+
+    it('is idempotent on complex mixed math, chemistry, physics', () => {
+        const input = [
+            String.raw`طبق قانون دوم نیوتن: \[ \vec{F} = m \vec{a} \]`,
+            String.raw`ماتریس: \begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix}`,
+            String.raw`واکنش: \ce{2H2 + O2 -> 2H2O} با آنتالپی \pu{-572 kJ/mol}`,
+        ].join('\n\n')
+        const once = preprocessMarkdown(input)
+        expect(preprocessMarkdown(once)).toBe(once)
     })
 })
 

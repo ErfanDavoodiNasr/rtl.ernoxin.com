@@ -87,5 +87,5 @@ export async function waitForExportPreview(
 
 /** Detect math/chem that needs KaTeX (cheap heuristic for lazy-loading). */
 export function markdownNeedsKatex(markdown: string): boolean {
-    return /\$\$|\$[^$\n]+\$|\\\[|\\\(|\\ce\{|\\begin\{/.test(markdown)
+    return /\$\$|\$[^$\n]+\$|\\\[|\\\(|\\ce\{|\\pu\{|\\begin\{/.test(markdown)
 }

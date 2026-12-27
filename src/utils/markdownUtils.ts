@@ -111,6 +111,14 @@ function restoreCodeBlocks(text: string, blocks: string[]): string {
     return text.replace(/\0CODE_BLOCK_(\d+)\0/g, (_, index) => blocks[Number(index)] || '')
 }
 
+/** Display math is block syntax; isolate it when pasted inline with prose (idempotent). */
+function normalizeDisplayMathBlocks(text: string): string {
+    return text.replace(/\n*\$\$([\s\S]*?)\$\$\n*/g, (_match, body: string) => {
+        const math = body.trim()
+        return math ? `\n\n$$\n${math}\n$$\n\n` : '\n\n'
+    })
+}
+
 /** ```math / ```latex / ```tex → $$...$$ so KaTeX can render them. */
 function preprocessMathFences(text: string): string {
     return text.replace(/```(?:math|latex|tex)\s*\n([\s\S]*?)```/gi, (_, body: string) => {
@@ -118,6 +126,91 @@ function preprocessMathFences(text: string): string {
         return `\n$$\n${trimmed}\n$$\n`
     })
 }
+
+function protectMathBlocks(text: string): { text: string; blocks: string[] } {
+    const blocks: string[] = []
+    // Protect display math ($$...$$) first, then single-line inline math ($...$)
+    const protectedText = text.replace(
+        /\$\$[\s\S]*?\$\$|(?<!\\)\$(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)\$/g,
+        (match) => {
+            blocks.push(match)
+            return `\0MATH_BLOCK_${blocks.length - 1}\0`
+        },
+    )
+    return {text: protectedText, blocks}
+}
+
+function restoreMathBlocks(text: string, blocks: string[]): string {
+    return text.replace(/\0MATH_BLOCK_(\d+)\0/g, (_, index) => blocks[Number(index)] || '')
+}
+
+/** Wrap bare macros like \ce{...} and \pu{...} outside math blocks, supporting nested braces. */
+function wrapBareChemMacros(text: string): string {
+    const macroRe = /\\(ce|pu)\{/g
+    let out = ''
+    let lastIndex = 0
+    let match: RegExpExecArray | null
+
+    while ((match = macroRe.exec(text)) !== null) {
+        const start = match.index
+        let depth = 1
+        let i = start + match[0].length
+        while (i < text.length && depth > 0) {
+            if (text[i] === '\\' && i + 1 < text.length) {
+                i += 2
+                continue
+            }
+            if (text[i] === '{') depth++
+            else if (text[i] === '}') depth--
+            i++
+        }
+        if (depth === 0) {
+            out += text.slice(lastIndex, start)
+            out += `$${text.slice(start, i)}$`
+            lastIndex = i
+            macroRe.lastIndex = i
+        }
+    }
+
+    out += text.slice(lastIndex)
+    return out
+}
+
+const LATEX_ENV_NAMES = [
+    'align',
+    'align\\*',
+    'aligned',
+    'alignat',
+    'alignat\\*',
+    'equation',
+    'equation\\*',
+    'gather',
+    'gather\\*',
+    'gathered',
+    'multline',
+    'multline\\*',
+    'flalign',
+    'flalign\\*',
+    'eqnarray',
+    'eqnarray\\*',
+    'split',
+    'subequations',
+    'matrix',
+    'pmatrix',
+    'bmatrix',
+    'Bmatrix',
+    'vmatrix',
+    'Vmatrix',
+    'smallmatrix',
+    'cases',
+    'dcases',
+    'rcases',
+    'drcases',
+    'array',
+    'darray',
+    'CD',
+    'chemical',
+]
 
 function preprocessMathDelimiters(text: string): string {
     let out = text
@@ -128,35 +221,15 @@ function preprocessMathDelimiters(text: string): string {
     // \(...\) → $...$  (inline)
     out = out.replace(/\\\(([\s\S]*?)\\\)/g, (_, math: string) => `$${math}$`)
 
-    // Bare chemistry macros not already inside $...$
-    out = out.replace(/(?<!\$)\\ce\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}(?!\$)/g, (_m, body: string) => `$\\ce{${body}}$`)
+    return out
+}
 
-    // Bare LaTeX environments not already wrapped in $$
-    const envNames = [
-        'align',
-        'align\\*',
-        'equation',
-        'equation\\*',
-        'gather',
-        'gather\\*',
-        'multline',
-        'multline\\*',
-        'matrix',
-        'pmatrix',
-        'bmatrix',
-        'vmatrix',
-        'Vmatrix',
-        'cases',
-        'array',
-        'chemical',
-    ]
+function wrapBareEnvironments(text: string): string {
     const envRegex = new RegExp(
-        `(?<!\\$)\\\\begin\\{(${envNames.join('|')})\\}[\\s\\S]*?\\\\end\\{\\1\\}(?!\\$)`,
+        `\\n*\\\\begin\\{(${LATEX_ENV_NAMES.join('|')})\\}[\\s\\S]*?\\\\end\\{\\1\\}\\n*`,
         'g',
     )
-    out = out.replace(envRegex, (match) => `\n$$\n${match}\n$$\n`)
-
-    return out
+    return text.replace(envRegex, (match) => `\n\n$$\n${match.trim()}\n$$\n\n`)
 }
 
 /**
@@ -190,9 +263,20 @@ export function preprocessMarkdown(text: string): string {
 
     // Convert math/latex fences before protecting remaining code blocks
     const prepared = preprocessMathFences(text)
-    const {text: withoutCode, blocks} = protectCodeBlocks(prepared)
+    const {text: withoutCode, blocks: codeBlocks} = protectCodeBlocks(prepared)
+
+    // Convert \[...\] and \(...\) delimiters first, then isolate display math blocks
     let processed = preprocessMathDelimiters(withoutCode)
+    processed = normalizeDisplayMathBlocks(processed)
+
+    // Protect all existing math blocks ($$...$$ and $...$) so inner \ce, \pu,
+    // \begin{...}, and pipe chars `|` are never double-wrapped or mangled as tables
+    const {text: withoutMath, blocks: mathBlocks} = protectMathBlocks(processed)
+    processed = wrapBareChemMacros(withoutMath)
+    processed = wrapBareEnvironments(processed)
     processed = preprocessAsciiTables(processed)
     processed = ensureBlankLineBeforeTables(processed)
-    return restoreCodeBlocks(processed, blocks)
+
+    processed = restoreMathBlocks(processed, mathBlocks)
+    return restoreCodeBlocks(processed, codeBlocks)
 }

@@ -64,9 +64,9 @@
 
     --transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 
-    /* Layout tokens — fluid shell across 320px → 4K+ */
-    --app-max-width: 1240px;
-    --app-pad-inline: clamp(0.75rem, 2.2vw, 2.5rem);
+    /* Layout tokens — fluid full-width shell across 320px → 4K+ */
+    --app-max-width: 100%;
+    --app-pad-inline: clamp(0.75rem, 1.5vw, 1.75rem);
     --app-pad-block: clamp(0.75rem, 1.8vw, 1.75rem);
     --app-gap: clamp(0.75rem, 1.6vw, 1.25rem);
     --panel-pad-inline: clamp(1rem, 2.5vw, 2rem);
@@ -85,7 +85,7 @@
     :root,
     [data-theme='dark'],
     [data-theme='light'] {
-        --app-max-width: 1480px;
+        --app-max-width: 100%;
     }
 }
 
@@ -93,8 +93,8 @@
     :root,
     [data-theme='dark'],
     [data-theme='light'] {
-        --app-max-width: 1680px;
-        --app-pad-inline: clamp(2rem, 4vw, 4rem);
+        --app-max-width: 2200px;
+        --app-pad-inline: clamp(1.25rem, 2vw, 2.5rem);
     }
 }
 
@@ -102,7 +102,7 @@
     :root,
     [data-theme='dark'],
     [data-theme='light'] {
-        --app-max-width: 1920px;
+        --app-max-width: 2600px;
     }
 }
 
