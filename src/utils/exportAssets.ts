@@ -10,6 +10,10 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 async function fetchAsDataUrl(url: string): Promise<string> {
+    // Vite inlines small font assets as data URLs in production builds. Fetching
+    // those URLs is blocked by the app's connect-src CSP; they are already
+    // self-contained and can be used directly.
+    if (url.startsWith('data:')) return url
     const response = await fetch(url)
     if (!response.ok) throw new Error(`Failed to load asset: ${url}`)
     return blobToDataUrl(await response.blob())
@@ -107,11 +111,9 @@ async function loadOptionalLocalFont(
     name: string,
     files: Array<{ weight: number; url: string; format: string }>,
 ): Promise<string> {
-    const parts: string[] = []
-    for (const file of files) {
-        parts.push(await fontFace(name, file.weight, 'normal', file.url, file.format))
-    }
-    return parts.join('')
+    return (await Promise.all(files.map((file) =>
+        fontFace(name, file.weight, 'normal', file.url, file.format),
+    ))).join('')
 }
 
 async function loadFontsourceFamily(
@@ -119,27 +121,90 @@ async function loadFontsourceFamily(
     pkg: string,
     scripts: Array<'latin' | 'arabic'>,
 ): Promise<string> {
-    const faces: string[] = []
-    for (const weight of [400, 700] as const) {
-        for (const script of scripts) {
-            const file = `${pkg}-${script}-${weight}-normal.woff2`
-            const url = new URL(
-                `../../node_modules/@fontsource/${pkg}/files/${file}`,
-                import.meta.url,
-            ).href
-            faces.push(
-                await fontFace(
-                    family,
-                    weight,
-                    'normal',
-                    url,
-                    'woff2',
-                    script === 'arabic' ? ARABIC_RANGE : LATIN_RANGE,
-                ),
+    const files = FONT_FILES[pkg]
+    const faces = await Promise.all(([400, 700] as const).flatMap((weight) =>
+        scripts.map((script) => {
+            const url = files[`${script}-${weight}`]
+            return fontFace(
+                family,
+                weight,
+                'normal',
+                url,
+                'woff2',
+                script === 'arabic' ? ARABIC_RANGE : LATIN_RANGE,
             )
-        }
-    }
+        }),
+    ))
     return faces.join('')
+}
+
+// Keep export font assets explicit. A templated new URL() here makes Vite emit
+// every weight and language subset from every @fontsource package (25 MB+).
+const FONT_FILES: Record<string, Record<string, string>> = {
+    inter: {
+        'latin-400': new URL('../../node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2', import.meta.url).href,
+        'latin-700': new URL('../../node_modules/@fontsource/inter/files/inter-latin-700-normal.woff2', import.meta.url).href,
+    },
+    roboto: {
+        'latin-400': new URL('../../node_modules/@fontsource/roboto/files/roboto-latin-400-normal.woff2', import.meta.url).href,
+        'latin-700': new URL('../../node_modules/@fontsource/roboto/files/roboto-latin-700-normal.woff2', import.meta.url).href,
+    },
+    'jetbrains-mono': {
+        'latin-400': new URL('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2', import.meta.url).href,
+        'latin-700': new URL('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2', import.meta.url).href,
+    },
+    'fira-code': {
+        'latin-400': new URL('../../node_modules/@fontsource/fira-code/files/fira-code-latin-400-normal.woff2', import.meta.url).href,
+        'latin-700': new URL('../../node_modules/@fontsource/fira-code/files/fira-code-latin-700-normal.woff2', import.meta.url).href,
+    },
+    outfit: {
+        'latin-400': new URL('../../node_modules/@fontsource/outfit/files/outfit-latin-400-normal.woff2', import.meta.url).href,
+        'latin-700': new URL('../../node_modules/@fontsource/outfit/files/outfit-latin-700-normal.woff2', import.meta.url).href,
+    },
+    amiri: {
+        'latin-400': new URL('../../node_modules/@fontsource/amiri/files/amiri-latin-400-normal.woff2', import.meta.url).href,
+        'latin-700': new URL('../../node_modules/@fontsource/amiri/files/amiri-latin-700-normal.woff2', import.meta.url).href,
+        'arabic-400': new URL('../../node_modules/@fontsource/amiri/files/amiri-arabic-400-normal.woff2', import.meta.url).href,
+        'arabic-700': new URL('../../node_modules/@fontsource/amiri/files/amiri-arabic-700-normal.woff2', import.meta.url).href,
+    },
+    cairo: {
+        'latin-400': new URL('../../node_modules/@fontsource/cairo/files/cairo-latin-400-normal.woff2', import.meta.url).href,
+        'latin-700': new URL('../../node_modules/@fontsource/cairo/files/cairo-latin-700-normal.woff2', import.meta.url).href,
+        'arabic-400': new URL('../../node_modules/@fontsource/cairo/files/cairo-arabic-400-normal.woff2', import.meta.url).href,
+        'arabic-700': new URL('../../node_modules/@fontsource/cairo/files/cairo-arabic-700-normal.woff2', import.meta.url).href,
+    },
+    'scheherazade-new': {
+        'latin-400': new URL('../../node_modules/@fontsource/scheherazade-new/files/scheherazade-new-latin-400-normal.woff2', import.meta.url).href,
+        'latin-700': new URL('../../node_modules/@fontsource/scheherazade-new/files/scheherazade-new-latin-700-normal.woff2', import.meta.url).href,
+        'arabic-400': new URL('../../node_modules/@fontsource/scheherazade-new/files/scheherazade-new-arabic-400-normal.woff2', import.meta.url).href,
+        'arabic-700': new URL('../../node_modules/@fontsource/scheherazade-new/files/scheherazade-new-arabic-700-normal.woff2', import.meta.url).href,
+    },
+    'noto-sans-arabic': {
+        'arabic-400': new URL('../../node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff2', import.meta.url).href,
+        'arabic-700': new URL('../../node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-700-normal.woff2', import.meta.url).href,
+    },
+    'noto-naskh-arabic': {
+        'arabic-400': new URL('../../node_modules/@fontsource/noto-naskh-arabic/files/noto-naskh-arabic-arabic-400-normal.woff2', import.meta.url).href,
+        'arabic-700': new URL('../../node_modules/@fontsource/noto-naskh-arabic/files/noto-naskh-arabic-arabic-700-normal.woff2', import.meta.url).href,
+    },
+    poppins: {
+        'latin-400': new URL('../../node_modules/@fontsource/poppins/files/poppins-latin-400-normal.woff2', import.meta.url).href,
+        'latin-700': new URL('../../node_modules/@fontsource/poppins/files/poppins-latin-700-normal.woff2', import.meta.url).href,
+    },
+    'plus-jakarta-sans': {
+        'latin-400': new URL('../../node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-400-normal.woff2', import.meta.url).href,
+        'latin-700': new URL('../../node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-700-normal.woff2', import.meta.url).href,
+    },
+    almarai: {
+        'arabic-400': new URL('../../node_modules/@fontsource/almarai/files/almarai-arabic-400-normal.woff2', import.meta.url).href,
+        'arabic-700': new URL('../../node_modules/@fontsource/almarai/files/almarai-arabic-700-normal.woff2', import.meta.url).href,
+    },
+    'readex-pro': {
+        'latin-400': new URL('../../node_modules/@fontsource/readex-pro/files/readex-pro-latin-400-normal.woff2', import.meta.url).href,
+        'latin-700': new URL('../../node_modules/@fontsource/readex-pro/files/readex-pro-latin-700-normal.woff2', import.meta.url).href,
+        'arabic-400': new URL('../../node_modules/@fontsource/readex-pro/files/readex-pro-arabic-400-normal.woff2', import.meta.url).href,
+        'arabic-700': new URL('../../node_modules/@fontsource/readex-pro/files/readex-pro-arabic-700-normal.woff2', import.meta.url).href,
+    },
 }
 
 async function loadSecondaryFontCss(name: string): Promise<string> {
@@ -178,11 +243,11 @@ async function loadSecondaryFontCss(name: string): Promise<string> {
 }
 
 async function loadReaderFontCss(typography: ReaderTypography): Promise<string> {
-    const chunks: string[] = [
-        await loadVazirmatnCss(),
-        await loadSecondaryFontCss(typography.fontKeyEn ?? 'Inter'),
-        await loadSecondaryFontCss(typography.fontKeyAr ?? 'Amiri'),
-    ]
+    const chunks = await Promise.all([
+        loadVazirmatnCss(),
+        loadSecondaryFontCss(typography.fontKeyEn ?? 'Inter'),
+        loadSecondaryFontCss(typography.fontKeyAr ?? 'Amiri'),
+    ])
 
     switch (typography.fontKey) {
         case 'Shabnam':

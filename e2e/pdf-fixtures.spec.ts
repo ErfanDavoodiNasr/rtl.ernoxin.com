@@ -26,8 +26,7 @@ async function prepareDocument(page: import('@playwright/test').Page, markdown: 
 
 test.describe('PDF fixture size gate', () => {
     for (const item of FIXTURES) {
-        test(`${item.label} PDF is valid and under size budget`, async ({page, browserName}) => {
-            test.skip(browserName !== 'chromium', 'PDF size gate measured on Chromium only')
+        test(`${item.label} PDF is valid and under size budget`, async ({page}) => {
             test.setTimeout(180_000)
 
             await prepareDocument(page, fixture(item.file))

@@ -39,86 +39,94 @@ export async function loadFontFamily(name: string): Promise<void> {
             break
         case 'Inter':
             await loadOnce('Inter', async () => {
-                await import('@fontsource/inter/400.css')
-                await import('@fontsource/inter/700.css')
+                await import('@fontsource/inter/latin-400.css')
+                await import('@fontsource/inter/latin-700.css')
             })
             break
         case 'Roboto':
             await loadOnce('Roboto', async () => {
-                await import('@fontsource/roboto/400.css')
-                await import('@fontsource/roboto/700.css')
+                await import('@fontsource/roboto/latin-400.css')
+                await import('@fontsource/roboto/latin-700.css')
             })
             break
         case 'JetBrains Mono':
             await loadOnce('JetBrains Mono', async () => {
-                await import('@fontsource/jetbrains-mono/400.css')
-                await import('@fontsource/jetbrains-mono/700.css')
+                await import('@fontsource/jetbrains-mono/latin-400.css')
+                await import('@fontsource/jetbrains-mono/latin-700.css')
             })
             break
         case 'Fira Code':
             await loadOnce('Fira Code', async () => {
-                await import('@fontsource/fira-code/400.css')
-                await import('@fontsource/fira-code/700.css')
+                await import('@fontsource/fira-code/latin-400.css')
+                await import('@fontsource/fira-code/latin-700.css')
             })
             break
         case 'Outfit':
             await loadOnce('Outfit', async () => {
-                await import('@fontsource/outfit/400.css')
-                await import('@fontsource/outfit/700.css')
+                await import('@fontsource/outfit/latin-400.css')
+                await import('@fontsource/outfit/latin-700.css')
             })
             break
         case 'Amiri':
             await loadOnce('Amiri', async () => {
-                await import('@fontsource/amiri/400.css')
-                await import('@fontsource/amiri/700.css')
+                await import('@fontsource/amiri/arabic-400.css')
+                await import('@fontsource/amiri/arabic-700.css')
+                await import('@fontsource/amiri/latin-400.css')
+                await import('@fontsource/amiri/latin-700.css')
             })
             break
         case 'Cairo':
             await loadOnce('Cairo', async () => {
-                await import('@fontsource/cairo/400.css')
-                await import('@fontsource/cairo/700.css')
+                await import('@fontsource/cairo/arabic-400.css')
+                await import('@fontsource/cairo/arabic-700.css')
+                await import('@fontsource/cairo/latin-400.css')
+                await import('@fontsource/cairo/latin-700.css')
             })
             break
         case 'Scheherazade New':
             await loadOnce('Scheherazade New', async () => {
-                await import('@fontsource/scheherazade-new/400.css')
-                await import('@fontsource/scheherazade-new/700.css')
+                await import('@fontsource/scheherazade-new/arabic-400.css')
+                await import('@fontsource/scheherazade-new/arabic-700.css')
+                await import('@fontsource/scheherazade-new/latin-400.css')
+                await import('@fontsource/scheherazade-new/latin-700.css')
             })
             break
         case 'Noto Sans Arabic':
             await loadOnce('Noto Sans Arabic', async () => {
-                await import('@fontsource/noto-sans-arabic/400.css')
-                await import('@fontsource/noto-sans-arabic/700.css')
+                await import('@fontsource/noto-sans-arabic/arabic-400.css')
+                await import('@fontsource/noto-sans-arabic/arabic-700.css')
             })
             break
         case 'Noto Naskh Arabic':
             await loadOnce('Noto Naskh Arabic', async () => {
-                await import('@fontsource/noto-naskh-arabic/400.css')
-                await import('@fontsource/noto-naskh-arabic/700.css')
+                await import('@fontsource/noto-naskh-arabic/arabic-400.css')
+                await import('@fontsource/noto-naskh-arabic/arabic-700.css')
             })
             break
         case 'Poppins':
             await loadOnce('Poppins', async () => {
-                await import('@fontsource/poppins/400.css')
-                await import('@fontsource/poppins/700.css')
+                await import('@fontsource/poppins/latin-400.css')
+                await import('@fontsource/poppins/latin-700.css')
             })
             break
         case 'Plus Jakarta Sans':
             await loadOnce('Plus Jakarta Sans', async () => {
-                await import('@fontsource/plus-jakarta-sans/400.css')
-                await import('@fontsource/plus-jakarta-sans/700.css')
+                await import('@fontsource/plus-jakarta-sans/latin-400.css')
+                await import('@fontsource/plus-jakarta-sans/latin-700.css')
             })
             break
         case 'Almarai':
             await loadOnce('Almarai', async () => {
-                await import('@fontsource/almarai/400.css')
-                await import('@fontsource/almarai/700.css')
+                await import('@fontsource/almarai/arabic-400.css')
+                await import('@fontsource/almarai/arabic-700.css')
             })
             break
         case 'Readex Pro':
             await loadOnce('Readex Pro', async () => {
-                await import('@fontsource/readex-pro/400.css')
-                await import('@fontsource/readex-pro/700.css')
+                await import('@fontsource/readex-pro/arabic-400.css')
+                await import('@fontsource/readex-pro/arabic-700.css')
+                await import('@fontsource/readex-pro/latin-400.css')
+                await import('@fontsource/readex-pro/latin-700.css')
             })
             break
     }

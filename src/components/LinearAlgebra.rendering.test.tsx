@@ -118,6 +118,27 @@ describe('Linear algebra real-world rendering', () => {
         expect(host.querySelectorAll('tbody tr').length).toBe(3)
     })
 
+    it('does not turn indented prose lines after $$ blocks into code blocks (regression)', async () => {
+        const md = preprocessMarkdown([
+            '  1. **استقلال خطی:**',
+            '     $$\\begin{bmatrix} \\alpha & \\beta \\\\ \\gamma & \\delta \\end{bmatrix} = 0$$',
+            '     پس $S$ مستقل خطی است.',
+            '  2. **مولد بودن:**',
+            '     $$A = \\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}$$',
+            '     پس $\\operatorname{span}(S) = M_{2\\times 2}$ و در نتیجه $S$ یک پایه برای $M_{2\\times 2}$ است.',
+        ].join('\n'))
+
+        await act(async () => {
+            root.render(<MarkdownPreview markdown={md} theme="light"/>)
+        })
+        await waitForKatexReady(host)
+
+        // Must NOT produce any code blocks from indented prose!
+        expect(host.querySelectorAll('pre, code').length).toBe(0)
+        expect(host.querySelectorAll('.katex-error').length).toBe(0)
+        expect(host.querySelectorAll('.katex').length).toBeGreaterThanOrEqual(6)
+    })
+
     it('preserves MathML under/over tags (sum, xrightarrow) after sanitization', async () => {
         const md = preprocessMarkdown(String.raw`$$\sum_{i=1}^n a_i \xrightarrow{n \to \infty} L$$`)
         await act(async () => {

@@ -1,12 +1,12 @@
 {
   "name": "rtl-persian-viewer",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 1000 --host",
     "dev:safe": "vite --port 3000 --host",
-    "build": "tsc -b && vite build && node scripts/clean-dist.mjs",
+    "build": "tsc -b && vite build && node scripts/clean-dist.mjs && node scripts/check-bundle-budget.mjs",
     "preview": "vite preview --port 1000 --host",
     "lint": "eslint .",
     "typecheck": "tsc -b --pretty false",

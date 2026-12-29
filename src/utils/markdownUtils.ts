@@ -258,6 +258,39 @@ function ensureBlankLineBeforeTables(text: string): string {
     return out.join('\n')
 }
 
+/**
+ * When display math ($$...$$) is extracted from an indented list item,
+ * the prose lines that follow still carry 4+ leading spaces.
+ * CommonMark treats those as indented code blocks (<pre><code>),
+ * which breaks inline $...$, **bold**, and RTL rendering.
+ * Strip leading indentation on the first prose line after an extracted
+ * display-math block. Blank lines alone must not trigger dedenting because
+ * four spaces after a normal paragraph intentionally starts an indented code block.
+ */
+function dedentPostMathProse(text: string): string {
+    const lines = text.split('\n')
+    let afterMath = false
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]
+        const trimmed = line.trim()
+        if (trimmed === '' && afterMath) {
+            continue
+        }
+        if (/^\0MATH_BLOCK_\d+\0$/.test(trimmed)) {
+            afterMath = true
+            continue
+        }
+        if (afterMath && /^[ ]{4,}/.test(line)) {
+            // Do not touch list items nested with bullet/number markers unless it's plain prose
+            if (!/^[ ]{4,}(?:[-*+]|\d+[.)])\s+/.test(line)) {
+                lines[i] = line.replace(/^[ ]+/, '')
+            }
+        }
+        afterMath = false
+    }
+    return lines.join('\n')
+}
+
 export function preprocessMarkdown(text: string): string {
     if (!text) return ''
 
@@ -274,6 +307,7 @@ export function preprocessMarkdown(text: string): string {
     const {text: withoutMath, blocks: mathBlocks} = protectMathBlocks(processed)
     processed = wrapBareChemMacros(withoutMath)
     processed = wrapBareEnvironments(processed)
+    processed = dedentPostMathProse(processed)
     processed = preprocessAsciiTables(processed)
     processed = ensureBlankLineBeforeTables(processed)
 

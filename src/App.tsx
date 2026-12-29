@@ -24,6 +24,7 @@ import {
 } from './utils/storageUtils'
 import {clearHistory, loadHistory, pushHistory, setHistoryLimitAndTrim,} from './utils/historyStore'
 import {insertClipboardText} from './utils/clipboardInsert'
+import {createShare, fetchSharedContent, getShareIdFromSearch} from './utils/shareUtils'
 import './App.css'
 
 const MarkdownPreview = lazy(() => import('./components/MarkdownPreview'))
@@ -98,7 +99,12 @@ function getFontStackAr(font: string): string {
 
 export default function App() {
     const initialContent = useMemo(() => loadContentDetailed(), [])
-    const [text, setText] = useState(initialContent.text)
+    const sharedId = useMemo(() => getShareIdFromSearch(window.location.search), [])
+    const isSharedView = sharedId !== null
+    const [text, setText] = useState(isSharedView ? '' : initialContent.text)
+    const [isSharing, setIsSharing] = useState(false)
+    const [isSharedLoading, setIsSharedLoading] = useState(isSharedView)
+    const [sharedError, setSharedError] = useState<string | null>(null)
     const [viewMode, setViewMode] = useState<ViewMode>('preview')
     const [theme, setTheme] = useState<Theme>(loadTheme)
     const [toast, setToast] = useState<string | null>(null)
@@ -128,6 +134,29 @@ export default function App() {
         end: text.length,
     })
     const historyBusyRef = useRef(false)
+
+    useEffect(() => {
+        if (!sharedId) return
+        let cancelled = false
+        setIsSharedLoading(true)
+        setSharedError(null)
+        void fetchSharedContent(sharedId)
+            .then((content) => {
+                if (!cancelled) {
+                    setText(content)
+                    setIsSharedLoading(false)
+                }
+            })
+            .catch((err: unknown) => {
+                if (!cancelled) {
+                    setSharedError(err instanceof Error ? err.message : 'خطا در بارگذاری محتوا')
+                    setIsSharedLoading(false)
+                }
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [sharedId])
 
     const deferredText = useDeferredValue(text)
     const processedMarkdown = useMemo(() => preprocessMarkdown(deferredText), [deferredText])
@@ -229,6 +258,7 @@ export default function App() {
     }, [readerSettings])
 
     useEffect(() => {
+        if (isSharedView) return
         const id = window.setTimeout(() => {
             if (text === lastSavedRef.current) return
             const previous = lastSavedRef.current
@@ -248,9 +278,10 @@ export default function App() {
             }
         }, 500)
         return () => window.clearTimeout(id)
-    }, [text, showToast, rememberHistory])
+    }, [text, isSharedView, showToast, rememberHistory])
 
     useEffect(() => {
+        if (isSharedView) return
         const flushSave = () => {
             const current = textRef.current
             if (current === lastSavedRef.current) return
@@ -280,7 +311,7 @@ export default function App() {
             window.removeEventListener('beforeunload', handleBeforeUnload)
             window.removeEventListener('pagehide', flushSave)
         }
-    }, [])
+    }, [isSharedView])
 
     useEffect(() => {
         if (viewMode !== 'raw' && viewMode !== 'split') return
@@ -484,7 +515,7 @@ export default function App() {
             } = await import('./utils/exportUtils')
 
             if (format === 'md') {
-                exportAsMarkdown(preprocessMarkdown(exportText))
+                exportAsMarkdown(exportText)
                 showToast('فایل Markdown دانلود شد')
                 return
             }
@@ -649,7 +680,7 @@ export default function App() {
                         </div>
                         <p>هنوز متنی وارد نشده</p>
                         <span>متن را در حالت ویرایش جایگذاری کنید یا دکمه جایگذاری را بزنید</span>
-                        <button
+                        {!isSharedView && <button
                             type="button"
                             className="btn btn-primary"
                             onClick={() => {
@@ -662,7 +693,7 @@ export default function App() {
                             }}
                         >
                             رفتن به ویرایش
-                        </button>
+                        </button>}
                     </div>
                 ) : (
                     <article className="markdown-body">
@@ -818,6 +849,34 @@ export default function App() {
                         )}
                     </div>
 
+                    <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => {
+                            if (isSharing || isEmpty || isSharedView) return
+                            setIsSharing(true)
+                            void createShare(text)
+                                .then(async ({url}) => {
+                                    try {
+                                        await navigator.clipboard.writeText(url)
+                                        showToast('لینک دائمی اشتراک‌گذاری کپی شد')
+                                    } catch {
+                                        showToast(`لینک ساخته شد: ${url}`)
+                                    }
+                                })
+                                .catch((err: unknown) => {
+                                    showToast(err instanceof Error ? `خطا در اشتراک‌گذاری: ${err.message}` : 'خطا در اشتراک‌گذاری')
+                                })
+                                .finally(() => setIsSharing(false))
+                        }}
+                        disabled={isEmpty || isSharing || isSharedView}
+                        title="ساخت لینک دائمی اشتراک‌گذاری (فقط خواندنی)"
+                        style={isSharedView ? {display: 'none'} : undefined}
+                    >
+                        <ShareIcon/>
+                        <span className="btn-label">{isSharing ? 'در حال ارسال…' : 'اشتراک'}</span>
+                    </button>
+
                     <div className="dropdown" ref={exportMenuRef}>
                         <button
                             type="button"
@@ -871,7 +930,7 @@ export default function App() {
                     >
                         {theme === 'dark' ? <SunIcon/> : <MoonIcon/>}
                     </button>
-                    <div className="dropdown" ref={historyMenuRef}>
+                    {!isSharedView && <div className="dropdown" ref={historyMenuRef}>
                         <button
                             type="button"
                             className="btn btn-ghost"
@@ -934,8 +993,8 @@ export default function App() {
                                 </button>
                             </div>
                         )}
-                    </div>
-                    <button
+                    </div>}
+                    {!isSharedView && <button
                         type="button"
                         className="btn btn-ghost"
                         onClick={handleClearDocument}
@@ -944,7 +1003,7 @@ export default function App() {
                         aria-label="پاک کردن سند"
                     >
                         <span className="btn-label">پاک کردن</span>
-                    </button>
+                    </button>}
                     <button
                         type="button"
                         className="btn btn-ghost"
@@ -958,6 +1017,17 @@ export default function App() {
                 </div>
             </header>
 
+            {isSharedView ? (
+                <div className="mode-toggle" role="status" aria-live="polite" style={{justifyContent: 'center'}}>
+                    <span className="mode-label" style={{padding: '0.4rem 0.9rem'}}>
+                        {isSharedLoading
+                            ? 'در حال بارگذاری محتوای اشتراک‌گذاری‌شده…'
+                            : sharedError
+                                ? sharedError
+                                : 'نسخه اشتراک‌گذاری‌شده (فقط خواندنی)'}
+                    </span>
+                </div>
+            ) : (
             <div className="mode-toggle" role="tablist" aria-label="حالت نمایش">
                 <button
                     type="button"
@@ -990,11 +1060,12 @@ export default function App() {
                     <span className="mode-label">ویرایش</span>
                 </button>
             </div>
+            )}
 
-            <main className={`workspace mode-${viewMode}`}>
-                {viewMode === 'raw' && renderInputPanel}
-                {viewMode === 'preview' && renderPreviewPanel}
-                {viewMode === 'split' && (
+            <main className={`workspace mode-${isSharedView ? 'preview' : viewMode}`}>
+                {!isSharedView && viewMode === 'raw' && renderInputPanel}
+                {(isSharedView || viewMode === 'preview') && renderPreviewPanel}
+                {!isSharedView && viewMode === 'split' && (
                     <>
                         {renderInputPanel}
                         {renderPreviewPanel}
@@ -1184,6 +1255,19 @@ function SlidersIcon() {
             <line x1="1" y1="14" x2="7" y2="14"/>
             <line x1="9" y1="8" x2="15" y2="8"/>
             <line x1="17" y1="16" x2="23" y2="16"/>
+        </svg>
+    )
+}
+
+function ShareIcon() {
+    return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="18" cy="5" r="3"/>
+            <circle cx="6" cy="12" r="3"/>
+            <circle cx="18" cy="19" r="3"/>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
         </svg>
     )
 }

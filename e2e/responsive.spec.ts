@@ -2,8 +2,13 @@ import {expect, test} from '@playwright/test'
 
 const VIEWPORTS = [
     {name: '320x568', width: 320, height: 568},
+    {name: '375x812', width: 375, height: 812},
     {name: '390x844', width: 390, height: 844},
+    {name: '414x896', width: 414, height: 896},
+    {name: '568x320 landscape', width: 568, height: 320},
+    {name: '844x390 landscape', width: 844, height: 390},
     {name: '768x1024', width: 768, height: 1024},
+    {name: '1024x768', width: 1024, height: 768},
     {name: '1366x768', width: 1366, height: 768},
     {name: '1920x1080', width: 1920, height: 1080},
 ] as const

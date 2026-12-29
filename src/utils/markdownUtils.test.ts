@@ -146,6 +146,11 @@ describe('preprocessMarkdown — math / physics / chemistry', () => {
         expect(result).toContain('\\begin{cases}')
     })
 
+    it('preserves intentional indented code after ordinary paragraphs', () => {
+        const result = preprocessMarkdown('Paragraph.\n\n    const answer = 42')
+        expect(result).toContain('    const answer = 42')
+    })
+
     it('does not double-wrap \\ce{} or \\pu{} already inside math blocks', () => {
         const display = String.raw`$$\ce{H2O} + \ce{CO2} -> \ce{H2CO3}$$`
         expect(preprocessMarkdown(display).trim()).toBe('$$\n\\ce{H2O} + \\ce{CO2} -> \\ce{H2CO3}\n$$')

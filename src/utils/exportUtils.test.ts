@@ -145,6 +145,7 @@ describe('buildHtmlDocument', () => {
         expect(html).not.toContain('<script>alert(1)</script>')
         expect(html).not.toContain('cdn.jsdelivr.net')
         expect(html).toContain('Content-Security-Policy')
+        expect(html).not.toContain('frame-ancestors')
         expect(html).toContain('--preview-font-size: 17px')
         expect(html.startsWith('<!DOCTYPE html>')).toBe(true)
         expect(html.endsWith('</html>')).toBe(true)
@@ -260,6 +261,21 @@ describe('capture planning', () => {
         expect(target.classList.contains('markdown-body')).toBe(true)
         expect(target.textContent).toBe('متن بلند')
         expect(target).not.toBe(source)
+    })
+
+    it('fits wide scrollable tables into the export canvas', () => {
+        const source = document.createElement('div')
+        const body = document.createElement('article')
+        body.className = 'markdown-body'
+        body.innerHTML = '<div class="table-responsive"><table><tbody><tr><td>wide</td></tr></tbody></table></div>'
+        source.appendChild(body)
+
+        const {target} = createCaptureRoot(source)
+        const wrapper = target.querySelector<HTMLElement>('.table-responsive')!
+        const table = target.querySelector<HTMLTableElement>('table')!
+        expect(wrapper.style.overflow).toBe('visible')
+        expect(table.style.minWidth).toBe('0')
+        expect(table.style.tableLayout).toBe('fixed')
     })
 })
 

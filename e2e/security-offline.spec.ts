@@ -36,7 +36,7 @@ test.describe('XSS regression in preview', () => {
 
 test.describe('release zip layout', () => {
     test('rtl.zip extracts with index.html at root', async () => {
-        test.skip(!existsSync('dist/index.html'), 'dist missing — run build first')
+        expect(existsSync('dist/index.html'), 'production build must exist before release archive validation').toBe(true)
 
         const dir = mkdtempSync(join(tmpdir(), 'rtl-zip-'))
         const zipPath = join(process.cwd(), 'rtl-test.zip')

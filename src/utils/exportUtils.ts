@@ -162,7 +162,7 @@ export function buildHtmlDocument(options: {
         '">\n<head>\n',
         '    <meta charset="UTF-8">\n',
         '    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n',
-        '    <meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: https:; style-src \'unsafe-inline\'; font-src data:; base-uri \'none\'; form-action \'none\'; frame-ancestors \'none\'">\n',
+        '    <meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: https:; style-src \'unsafe-inline\'; font-src data:; base-uri \'none\'; form-action \'none\'">\n',
         '    <title>سند فارسی ارنوکسین</title>\n',
         '    <style>\n',
         fontCss,
@@ -234,6 +234,9 @@ export function buildHtmlDocument(options: {
         '        .is-english { font-family: var(--preview-font-en); }\n',
         '        .is-arabic { font-family: var(--preview-font-ar); }\n',
         '        table { width: 100%; border-collapse: collapse; margin: 1em 0; }\n',
+        '        .table-responsive { overflow: visible; max-width: 100%; }\n',
+        '        .markdown-body table { width: 100%; min-width: 0; max-width: 100%; table-layout: fixed; }\n',
+        '        th, td { overflow-wrap: anywhere; word-break: normal; }\n',
         '        th, td { padding: 8px 12px; border: 1px solid ',
         borderColor,
         '; text-align: center; }\n',
@@ -267,7 +270,10 @@ export function buildHtmlDocument(options: {
         '                background: white !important; color: black !important; padding: 0;\n',
         '            }\n',
         '            h1, h2, h3, h4 { break-after: avoid-page; page-break-after: avoid; }\n',
-        '            table, pre, .mermaid-block-wrapper, .katex-display, blockquote {\n',
+        '            .table-responsive { overflow: visible; }\n',
+        '            table { width: 100%; min-width: 0; table-layout: fixed; }\n',
+        '            th, td { overflow-wrap: anywhere; }\n',
+        '            pre, .mermaid-block-wrapper, .katex-display, blockquote {\n',
         '                break-inside: avoid; page-break-inside: avoid;\n',
         '            }\n',
         '            tr { break-inside: avoid; page-break-inside: avoid; }\n',
@@ -453,6 +459,22 @@ export function createCaptureRoot(source: HTMLElement, background = '#ffffff'): 
     target.style.width = '100%'
     target.style.background = 'transparent'
     target.style.color = '#1a1f2e'
+    // The on-screen reader intentionally keeps wide tables horizontally scrollable.
+    // Exports must fit the paper/canvas width or the rightmost columns disappear.
+    target.querySelectorAll<HTMLElement>('.table-responsive').forEach((wrapper) => {
+        wrapper.style.overflow = 'visible'
+        wrapper.style.maxWidth = '100%'
+    })
+    target.querySelectorAll<HTMLTableElement>('table').forEach((table) => {
+        table.style.width = '100%'
+        table.style.minWidth = '0'
+        table.style.maxWidth = '100%'
+        table.style.tableLayout = 'fixed'
+    })
+    target.querySelectorAll<HTMLElement>('th, td').forEach((cell) => {
+        cell.style.overflowWrap = 'anywhere'
+        cell.style.wordBreak = 'normal'
+    })
     host.appendChild(target)
     return {host, target}
 }

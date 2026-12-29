@@ -21,8 +21,7 @@ async function prepareDocument(page: import('@playwright/test').Page, markdown: 
 }
 
 test.describe('PDF export download', () => {
-    test('downloads a .pdf file like other export formats', async ({page, browserName}) => {
-        test.skip(browserName === 'webkit', 'download event flaky on webkit in this suite')
+    test('downloads a .pdf file like other export formats', async ({page}) => {
         test.setTimeout(120_000)
 
         await prepareDocument(page, fixture('text.md'))
