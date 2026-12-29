@@ -3,6 +3,21 @@ import {expect, test} from '@playwright/test'
 const shareId = '123e4567-e89b-42d3-a456-426614174000'
 
 test.describe('read only sharing', () => {
+    test('explains why an empty document cannot be shared', async ({page}) => {
+        let postCount = 0
+        await page.route('**/api/share.php', async (route) => {
+            postCount++
+            await route.abort()
+        })
+
+        await page.goto('/')
+        const shareButton = page.getByRole('button', {name: /اشتراک/})
+        await expect(shareButton).toBeEnabled()
+        await shareButton.click()
+        await expect(page.locator('.toast')).toContainText('ابتدا متنی برای اشتراک‌گذاری وارد کنید')
+        expect(postCount).toBe(0)
+    })
+
     test('creates a share link and opens its content in preview mode', async ({page}) => {
         await page.route('**/api/share.php', async (route) => {
             await route.fulfill({

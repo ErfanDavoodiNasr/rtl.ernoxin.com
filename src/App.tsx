@@ -853,7 +853,11 @@ export default function App() {
                         type="button"
                         className="btn btn-ghost"
                         onClick={() => {
-                            if (isSharing || isEmpty || isSharedView) return
+                            if (isSharing || isSharedView) return
+                            if (isEmpty) {
+                                showToast('ابتدا متنی برای اشتراک‌گذاری وارد کنید')
+                                return
+                            }
                             setIsSharing(true)
                             void createShare(text)
                                 .then(async ({url}) => {
@@ -869,8 +873,10 @@ export default function App() {
                                 })
                                 .finally(() => setIsSharing(false))
                         }}
-                        disabled={isEmpty || isSharing || isSharedView}
-                        title="ساخت لینک دائمی اشتراک‌گذاری (فقط خواندنی)"
+                        disabled={isSharing || isSharedView}
+                        title={isEmpty
+                            ? 'برای اشتراک‌گذاری ابتدا متن وارد کنید'
+                            : 'ساخت لینک دائمی اشتراک‌گذاری (فقط خواندنی)'}
                         style={isSharedView ? {display: 'none'} : undefined}
                     >
                         <ShareIcon/>
