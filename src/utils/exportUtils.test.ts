@@ -12,6 +12,7 @@ import {
     chooseCaptureScale,
     createCaptureRoot,
     MAX_CANVAS_DIMENSION,
+    planPdfPages,
     planPdfSlices
 } from './exportUtils'
 
@@ -222,15 +223,17 @@ describe('capture planning', () => {
             scale: 1.5,
             truncated: false,
             captureHeight: 1200,
+            scaledDown: false,
         })
     })
 
-    it('marks documents taller than the canvas limit as truncated', () => {
+    it('reduces very tall PNG documents to include all content within canvas limits', () => {
         const plan = chooseCaptureScale(800, 40_000)
-        expect(plan.truncated).toBe(true)
-        expect(plan.scale).toBe(1)
-        expect(plan.captureHeight).toBeLessThan(40_000)
-        expect(plan.captureHeight).toBeLessThanOrEqual(MAX_CANVAS_DIMENSION)
+        expect(plan.truncated).toBe(false)
+        expect(plan.scaledDown).toBe(true)
+        expect(plan.captureHeight).toBe(40_000)
+        expect(plan.scale).toBeLessThan(1)
+        expect(plan.captureHeight * plan.scale).toBeLessThanOrEqual(MAX_CANVAS_DIMENSION)
     })
 
     it('slices PDF pages with overlap and does not loop past the canvas', () => {
@@ -241,6 +244,25 @@ describe('capture planning', () => {
             {srcY: 720, srcHeight: 280},
         ])
         expect(slices[slices.length - 1].srcY + slices[slices.length - 1].srcHeight).toBe(1000)
+    })
+
+    it('ends each PDF page on a measured text or table-row boundary', () => {
+        const pages = planPdfPages(2500, 1000, [480, 990, 1490, 1980, 2500])
+        expect(pages).toEqual([
+            {srcY: 0, srcHeight: 990},
+            {srcY: 990, srcHeight: 990},
+            {srcY: 1980, srcHeight: 520},
+        ])
+        expect(pages.every((page) => page.srcHeight <= 1000)).toBe(true)
+    })
+
+    it('keeps content moving when the next safe boundary is beyond the page limit', () => {
+        expect(planPdfPages(2500, 1000, [1200, 2400])).toEqual([
+            {srcY: 0, srcHeight: 1000},
+            {srcY: 1000, srcHeight: 200},
+            {srcY: 1200, srcHeight: 1000},
+            {srcY: 2200, srcHeight: 300},
+        ])
     })
 
     it('clones the markdown body outside the scroll container', () => {

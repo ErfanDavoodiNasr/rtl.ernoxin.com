@@ -231,6 +231,18 @@ export function buildHtmlDocument(options: {
         '            box-shadow: 0 8px 32px rgba(0,0,0,0.1);\n',
         '        }\n',
         '        .markdown-body { font-family: var(--preview-font-family); font-size: var(--preview-font-size); line-height: var(--preview-line-height); }\n',
+        '        .markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 { line-height: 1.5; margin: 1.5em 0 0.55em; break-after: avoid-page; }\n',
+        '        .markdown-body h2 { padding-bottom: 0.35em; border-bottom: 1px solid ',
+        borderColor,
+        '; }\n',
+        '        .markdown-body p { margin: 0.75em 0; orphans: 3; widows: 3; }\n',
+        '        .markdown-body ul, .markdown-body ol { padding-inline-start: 1.5em; }\n',
+        '        .markdown-body hr { border: 0; border-top: 1px solid ',
+        borderColor,
+        '; margin: 1.6em 0; }\n',
+        '        .markdown-body a { color: ',
+        accentColor,
+        '; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }\n',
         '        .is-english { font-family: var(--preview-font-en); }\n',
         '        .is-arabic { font-family: var(--preview-font-ar); }\n',
         '        table { width: 100%; border-collapse: collapse; margin: 1em 0; }\n',
@@ -245,7 +257,7 @@ export function buildHtmlDocument(options: {
         '; font-weight: bold; }\n',
         '        pre { background: ',
         bgElevated,
-        '; padding: 16px; border-radius: 8px; overflow-x: auto; direction: ltr; text-align: left; }\n',
+        '; padding: 16px; border-radius: 8px; overflow-x: auto; overflow-wrap: anywhere; white-space: pre-wrap; direction: ltr; text-align: left; }\n',
         '        code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: rgba(128,128,128,0.15); padding: 2px 6px; border-radius: 4px; }\n',
         '        blockquote { border-right: 4px solid ',
         accentColor,
@@ -263,6 +275,8 @@ export function buildHtmlDocument(options: {
         '        [dir="ltr"], .bidi-ltr { direction: ltr; text-align: left; }\n',
         '        [dir="rtl"] { direction: rtl; text-align: right; }\n',
         '        a[target="_blank"]::after { content: ""; }\n',
+        '        @media (max-width: 640px) { body { padding: 16px 10px; } .container { padding: 18px; border-radius: 12px; } th, td { padding: 6px 7px; } }\n',
+        '        @page { size: A4; margin: 10mm; }\n',
         '        @media print {\n',
         '            body { background: white !important; color: black !important; padding: 0; }\n',
         '            .container {\n',
@@ -346,6 +360,7 @@ export interface CapturePlan {
     scale: number
     truncated: boolean
     captureHeight: number
+    scaledDown: boolean
 }
 
 export function chooseCaptureScale(cssWidth: number, cssHeight: number): CapturePlan {
@@ -361,18 +376,84 @@ export function chooseCaptureScale(cssWidth: number, cssHeight: number): Capture
             canvasHeight <= MAX_CANVAS_DIMENSION &&
             canvasWidth * canvasHeight <= MAX_CANVAS_AREA
         ) {
-            return {scale, truncated: false, captureHeight: height}
+            return {scale, truncated: false, captureHeight: height, scaledDown: false}
         }
     }
 
-    const maxHeight = Math.max(1, Math.min(MAX_CANVAS_DIMENSION, Math.floor(MAX_CANVAS_AREA / width)))
-    const captureHeight = Math.min(height, maxHeight)
-    return {scale: 1, truncated: captureHeight < height, captureHeight}
+    // Keep every line in a single PNG. Browsers cap canvas dimensions, so very
+    // tall documents are uniformly reduced until the full page fits instead of
+    // silently cutting the bottom off the export.
+    const scale = Math.min(
+        1,
+        MAX_CANVAS_DIMENSION / width,
+        MAX_CANVAS_DIMENSION / height,
+        Math.sqrt(MAX_CANVAS_AREA / (width * height)),
+    )
+    return {scale, truncated: false, captureHeight: height, scaledDown: scale < 1}
 }
 
 export interface PdfSlice {
     srcY: number
     srcHeight: number
+}
+
+/** Use measured block, table-row, and text-line boundaries for readable PDF pages. */
+export function planPdfPages(totalHeightPx: number, pageHeightPx: number, safeBreaks: number[]): PdfSlice[] {
+    if (totalHeightPx <= 0 || pageHeightPx <= 0) return []
+    const height = Math.ceil(totalHeightPx)
+    const limit = Math.max(1, Math.floor(pageHeightPx))
+    const breaks = [...new Set([...safeBreaks, height])]
+        .filter((point) => Number.isFinite(point) && point > 0 && point <= height)
+        .map(Math.floor)
+        .sort((a, b) => a - b)
+    const slices: PdfSlice[] = []
+    let start = 0
+
+    while (start < height) {
+        const target = Math.min(height, start + limit)
+        let end = breaks.filter((point) => point > start && point <= target).at(-1)
+        if (end === undefined) {
+            // This only applies to a single oversized atomic block (for example,
+            // an image). The export root scales those blocks to a page first.
+            end = Math.min(height, target)
+        }
+        slices.push({srcY: start, srcHeight: end - start})
+        start = end
+    }
+    return slices
+}
+
+function collectSafePdfBreaks(host: HTMLElement, target: HTMLElement, pageHeight: number): number[] {
+    const hostTop = host.getBoundingClientRect().top
+    const breaks: number[] = []
+    const addBottom = (element: Element) => {
+        const rect = element.getBoundingClientRect()
+        const point = Math.round(rect.bottom - hostTop)
+        if (point > 0) breaks.push(point)
+    }
+
+    Array.from(target.children).forEach(addBottom)
+    target.querySelectorAll('h1,h2,h3,h4,h5,h6,pre,blockquote,li,tr,mtr,img,svg,.mermaid-block-wrapper').forEach(addBottom)
+
+    const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT)
+    let node = walker.nextNode()
+    while (node) {
+        if (node.textContent?.trim()) {
+            const row = node.parentElement?.closest('tr')
+            const rowTooTall = row && row.getBoundingClientRect().height > pageHeight
+            if (!row || rowTooTall) {
+                const range = document.createRange()
+                range.selectNodeContents(node)
+                for (const rect of Array.from(range.getClientRects())) {
+                    const point = Math.round(rect.bottom - hostTop)
+                    if (point > 0) breaks.push(point)
+                }
+                range.detach()
+            }
+        }
+        node = walker.nextNode()
+    }
+    return breaks
 }
 
 /** Page slices with a small overlap so text is not cut flush against the page edge. */
@@ -475,15 +556,21 @@ export function createCaptureRoot(source: HTMLElement, background = '#ffffff'): 
         cell.style.overflowWrap = 'anywhere'
         cell.style.wordBreak = 'normal'
     })
+    target.querySelectorAll<HTMLElement>('img, svg').forEach((visual) => {
+        visual.style.maxHeight = '1000px'
+        visual.style.maxWidth = '100%'
+        visual.style.height = 'auto'
+        visual.style.objectFit = 'contain'
+    })
     host.appendChild(target)
     return {host, target}
 }
 
-export type RasterExportResult = { truncated: boolean }
+export type RasterExportResult = { truncated: boolean; scaledDown?: boolean }
 
 async function captureElement(
     element: HTMLElement,
-): Promise<{ canvas: HTMLCanvasElement; truncated: boolean; background: string }> {
+): Promise<{ canvas: HTMLCanvasElement; truncated: boolean; scaledDown: boolean; background: string }> {
     const {default: html2canvas} = await import('html2canvas')
     const background = '#ffffff'
     const {host, target} = createCaptureRoot(element, background)
@@ -497,12 +584,6 @@ async function captureElement(
         const width = Math.max(host.scrollWidth, target.scrollWidth, 1)
         const fullHeight = Math.max(host.scrollHeight, target.scrollHeight, 1)
         const plan = chooseCaptureScale(width, fullHeight)
-        if (plan.truncated) {
-            host.style.maxHeight = `${plan.captureHeight}px`
-            host.style.overflow = 'hidden'
-            target.style.maxHeight = `${plan.captureHeight}px`
-            target.style.overflow = 'hidden'
-        }
 
         const canvas = await html2canvas(host, {
             backgroundColor: background,
@@ -513,7 +594,7 @@ async function captureElement(
             scrollX: 0,
             scrollY: 0,
             windowWidth: width,
-            windowHeight: plan.captureHeight,
+            windowHeight: fullHeight,
             width,
             height: plan.captureHeight,
         })
@@ -522,7 +603,7 @@ async function captureElement(
             throw new Error('Failed to capture content')
         }
 
-        return {canvas, truncated: plan.truncated, background}
+        return {canvas, truncated: plan.truncated, scaledDown: plan.scaledDown, background}
     } finally {
         host.remove()
     }
@@ -533,14 +614,15 @@ export async function exportAsPng(
     _theme = 'light',
     filename = 'document.png',
 ): Promise<RasterExportResult> {
-    const {canvas, truncated} = await captureElement(element)
+    const {canvas, truncated, scaledDown} = await captureElement(element)
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
     if (!blob) throw new Error('Failed to encode PNG')
     downloadBlob(blob, filename)
-    return {truncated}
+    return {truncated, scaledDown}
 }
 
-export type PdfExportResult = RasterExportResult & {
+export type PdfExportResult = {
+    truncated: false
     engine: 'raster-jpeg'
 }
 
@@ -560,8 +642,10 @@ export async function exportAsPdf(
     filename = 'document.pdf',
 ): Promise<PdfExportResult> {
     const {jsPDF} = await import('jspdf')
-    const {canvas, truncated} = await captureElement(element)
+    const {default: html2canvas} = await import('html2canvas')
     const background = '#ffffff'
+    const {host, target} = createCaptureRoot(element, background)
+    document.body.appendChild(host)
 
     const pdf = new jsPDF({
         orientation: 'portrait',
@@ -570,69 +654,55 @@ export async function exportAsPdf(
         compress: true,
         putOnlyUsedFonts: true,
     })
-    const pageWidth = pdf.internal.pageSize.getWidth()
-    const pageHeight = pdf.internal.pageSize.getHeight()
-    const margin = 10
-    const contentWidth = pageWidth - margin * 2
-    const contentHeight = pageHeight - margin * 2
-    const imgHeightMm = (canvas.height * contentWidth) / canvas.width
-    const pxPerMm = canvas.height / imgHeightMm
-    const pageContentPx = contentHeight * pxPerMm
-    const overlapPx = 4 * pxPerMm
-    const slices = planPdfSlices(canvas.height, pageContentPx, overlapPx)
+    try {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+        const pageWidth = pdf.internal.pageSize.getWidth()
+        const pageHeight = pdf.internal.pageSize.getHeight()
+        const margin = 10
+        const contentWidth = pageWidth - margin * 2
+        const contentHeight = pageHeight - margin * 2
+        const width = Math.max(host.scrollWidth, target.scrollWidth, 1)
+        const fullHeight = Math.max(host.scrollHeight, target.scrollHeight, 1)
+        const pageContentPx = (width * contentHeight) / contentWidth
+        const safeBreaks = collectSafePdfBreaks(host, target, pageContentPx)
+        const slices = planPdfPages(fullHeight, pageContentPx, safeBreaks)
 
-    if (slices.length === 0) {
-        throw new Error('Failed to capture content for PDF')
+        if (slices.length === 0) throw new Error('Failed to capture content for PDF')
+
+        for (let index = 0; index < slices.length; index++) {
+            const slice = slices[index]
+            const canvas = await html2canvas(host, {
+                backgroundColor: background,
+                scale: 1.5,
+                useCORS: true,
+                logging: false,
+                allowTaint: false,
+                scrollX: 0,
+                scrollY: 0,
+                windowWidth: width,
+                windowHeight: Math.ceil(pageContentPx),
+                x: 0,
+                y: slice.srcY,
+                width,
+                height: slice.srcHeight,
+            })
+            if (!canvas || canvas.width === 0 || canvas.height === 0) {
+                throw new Error('Failed to capture content for PDF')
+            }
+
+            if (index > 0) pdf.addPage()
+            const sliceHeightMm = (slice.srcHeight * contentWidth) / width
+            pdf.addImage(canvasToJpegDataUrl(canvas), 'JPEG', margin, margin, contentWidth, sliceHeightMm, undefined, 'FAST')
+            canvas.width = 0
+            canvas.height = 0
+        }
+
+        const blob = pdf.output('blob')
+        if (!(blob instanceof Blob) || blob.size === 0) throw new Error('Failed to build PDF blob')
+        downloadBlob(blob, filename)
+        return {truncated: false, engine: 'raster-jpeg'}
+    } finally {
+        host.remove()
     }
-
-    for (let index = 0; index < slices.length; index++) {
-        const slice = slices[index]
-        const sliceCanvas = document.createElement('canvas')
-        sliceCanvas.width = canvas.width
-        sliceCanvas.height = Math.max(1, slice.srcHeight)
-        const ctx = sliceCanvas.getContext('2d')
-        if (!ctx) throw new Error('Failed to capture content for PDF')
-        ctx.fillStyle = background
-        ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height)
-        ctx.drawImage(
-            canvas,
-            0,
-            slice.srcY,
-            canvas.width,
-            slice.srcHeight,
-            0,
-            0,
-            canvas.width,
-            slice.srcHeight,
-        )
-
-        if (index > 0) pdf.addPage()
-        const sliceHeightMm = (slice.srcHeight * contentWidth) / canvas.width
-        const jpeg = canvasToJpegDataUrl(sliceCanvas)
-        pdf.addImage(
-            jpeg,
-            'JPEG',
-            margin,
-            margin,
-            contentWidth,
-            sliceHeightMm,
-            undefined,
-            'FAST',
-        )
-        // Release slice canvas backing store promptly on memory-constrained devices.
-        sliceCanvas.width = 0
-        sliceCanvas.height = 0
-    }
-
-    // Prefer blob download (same pattern as MD/HTML) over jsPDF's save() quirks.
-    const blob = pdf.output('blob')
-    if (!(blob instanceof Blob) || blob.size === 0) {
-        throw new Error('Failed to build PDF blob')
-    }
-    downloadBlob(blob, filename)
-    // Drop the full-page canvas reference as soon as slicing is done.
-    canvas.width = 0
-    canvas.height = 0
-    return {truncated, engine: 'raster-jpeg'}
 }
 

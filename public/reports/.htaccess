@@ -1,0 +1,4 @@
+# Bug reports contain user-provided documents. Keep them available to the site
+# administrator through the hosting file manager, but never serve them publicly.
+Options -Indexes
+Require all denied

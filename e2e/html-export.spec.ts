@@ -4,10 +4,14 @@ import {readFileSync} from 'node:fs'
 test('downloads a self-contained offline HTML document', async ({page}) => {
     test.setTimeout(120_000)
     const htmlRequests: string[] = []
+    const exportFetchRequests: string[] = []
     const consoleErrors: string[] = []
     page.on('request', (request) => {
         if (request.url() !== 'about:blank' && !request.url().startsWith('data:')) {
             htmlRequests.push(request.url())
+        }
+        if (request.resourceType() === 'fetch' || request.resourceType() === 'xhr') {
+            exportFetchRequests.push(request.url())
         }
     })
     page.on('console', (message) => {
@@ -30,11 +34,13 @@ test('downloads a self-contained offline HTML document', async ({page}) => {
 
     const exportButton = page.getByRole('button', {name: /خروجی/})
     await expect(exportButton).toBeEnabled()
+    exportFetchRequests.length = 0
     await exportButton.click()
     await expect(page.getByRole('menu')).toBeVisible()
     const downloadPromise = page.waitForEvent('download', {timeout: 90_000})
     await page.getByRole('button', {name: /فایل وب آفلاین/}).click()
     const download = await downloadPromise
+    expect(exportFetchRequests, 'HTML export must use bundled fonts without browser Fetch/XHR').toEqual([])
     expect(download.suggestedFilename()).toMatch(/\.html$/i)
     const path = await download.path()
     expect(path).toBeTruthy()

@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test'
-import {existsSync, mkdtempSync, readFileSync, rmSync} from 'node:fs'
+import {existsSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {execFileSync} from 'node:child_process'
@@ -37,6 +37,8 @@ test.describe('XSS regression in preview', () => {
 test.describe('release zip layout', () => {
     test('rtl.zip extracts with index.html at root', async () => {
         expect(existsSync('dist/index.html'), 'production build must exist before release archive validation').toBe(true)
+        expect(existsSync('dist/api/report.php'), 'bug report endpoint must be included in the release build').toBe(true)
+        expect(existsSync('dist/reports/.htaccess'), 'private bug report storage must ship with access protection').toBe(true)
 
         const dir = mkdtempSync(join(tmpdir(), 'rtl-zip-'))
         const zipPath = join(process.cwd(), 'rtl-test.zip')
@@ -45,12 +47,38 @@ test.describe('release zip layout', () => {
             execFileSync('unzip', ['-q', '-o', zipPath, '-d', dir])
             expect(existsSync(join(dir, 'index.html'))).toBe(true)
             expect(existsSync(join(dir, '.htaccess'))).toBe(true)
+            expect(existsSync(join(dir, 'api/report.php'))).toBe(true)
+            expect(existsSync(join(dir, 'reports/.htaccess'))).toBe(true)
+            for (const relativePath of [
+                'theme-init.js',
+                'favicon.svg',
+                'schema.json',
+                'og-image.png',
+                '.htaccess',
+                'api/report.php',
+                'reports/.htaccess',
+            ]) {
+                expect(
+                    statSync(join(dir, relativePath)).mode & 0o777,
+                    `${relativePath} must be readable by the web server after ZIP extraction`,
+                ).toBe(0o644)
+            }
+            for (const relativePath of ['assets', 'api', 'reports']) {
+                expect(statSync(join(dir, relativePath)).mode & 0o777, `${relativePath} must be traversable`).toBe(0o755)
+            }
             const html = readFileSync(join(dir, 'index.html'), 'utf8')
             expect(html).toMatch(/src="\.\/assets\//)
             expect(html).not.toMatch(/connect-src[^"]*ws:/)
         } finally {
             rmSync(zipPath, {force: true})
             rmSync(dir, {recursive: true, force: true})
+        }
+    })
+
+    test('serves the static assets that were returning 403', async ({request}) => {
+        for (const relativePath of ['theme-init.js', 'favicon.svg', 'schema.json', 'og-image.png']) {
+            const response = await request.get(`/${relativePath}`)
+            expect(response.status(), `${relativePath} should be publicly readable`).toBe(200)
         }
     })
 })

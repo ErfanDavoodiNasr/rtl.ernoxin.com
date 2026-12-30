@@ -26,10 +26,17 @@ test.describe('PDF export download', () => {
 
         await prepareDocument(page, fixture('text.md'))
 
+        const exportFetchRequests: string[] = []
+        page.on('request', (request) => {
+            if (request.resourceType() === 'fetch' || request.resourceType() === 'xhr') {
+                exportFetchRequests.push(request.url())
+            }
+        })
         const downloadPromise = page.waitForEvent('download', {timeout: 90_000})
         await page.getByRole('button', {name: /خروجی/}).click()
         await page.getByRole('button', {name: /PDF/i}).click()
         const download = await downloadPromise
+        expect(exportFetchRequests, 'PDF export must not make browser Fetch/XHR requests').toEqual([])
 
         expect(download.suggestedFilename()).toMatch(/\.pdf$/i)
         const filePath = await download.path()
@@ -39,6 +46,30 @@ test.describe('PDF export download', () => {
         expect(bytes.byteLength).toBeGreaterThan(500)
         // JPEG-compressed raster pages must stay far below the old ~60MB PNG path.
         expect(bytes.byteLength).toBeLessThan(10_000_000)
+    })
+})
+
+test.describe('PNG export', () => {
+    test('downloads a full PNG without browser Fetch/XHR requests', async ({page}) => {
+        await prepareDocument(page, '# تصویر آزمایشی\n\nمتن فارسی و یک خط خوانا برای خروجی PNG.')
+
+        const exportFetchRequests: string[] = []
+        page.on('request', (request) => {
+            if (request.resourceType() === 'fetch' || request.resourceType() === 'xhr') {
+                exportFetchRequests.push(request.url())
+            }
+        })
+        const downloadPromise = page.waitForEvent('download', {timeout: 90_000})
+        await page.getByRole('button', {name: /خروجی/}).click()
+        await page.getByRole('button', {name: /تصویر PNG/}).click()
+        const download = await downloadPromise
+        expect(exportFetchRequests, 'PNG export must not make browser Fetch/XHR requests').toEqual([])
+
+        const path = await download.path()
+        expect(path).toBeTruthy()
+        const bytes = readFileSync(path!)
+        expect(bytes.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+        expect(bytes.byteLength).toBeGreaterThan(1_000)
     })
 })
 

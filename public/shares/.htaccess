@@ -6,6 +6,11 @@ Options -Indexes
     Require all denied
 </FilesMatch>
 
+# Keep the internal content index, lock file and unfinished writes private.
+<FilesMatch "^(\.share-index|content\.json\.tmp-)">
+    Require all denied
+</FilesMatch>
+
 # Security headers for shared static content
 <IfModule mod_headers.c>
     Header set X-Content-Type-Options "nosniff"

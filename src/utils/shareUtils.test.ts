@@ -1,5 +1,5 @@
-import {describe, expect, it} from 'vitest'
-import {buildShareUrl, getShareIdFromSearch, isValidShareId} from './shareUtils'
+import {afterEach, describe, expect, it, vi} from 'vitest'
+import {buildShareUrl, createShare, getShareIdFromSearch, isValidShareId} from './shareUtils'
 
 describe('shareUtils', () => {
     const validUuid = '550e8400-e29b-41d4-a716-446655440000'
@@ -28,4 +28,21 @@ describe('shareUtils', () => {
             `https://rtl.ernoxin.com/?s=${validUuid}`,
         )
     })
+
+    it('reports when the server reused an existing link for duplicate content', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({id: validUuid, reused: true}),
+        })
+        vi.stubGlobal('fetch', fetchMock)
+
+        await expect(createShare('# same content')).resolves.toEqual({
+            id: validUuid,
+            url: `${window.location.origin}/?s=${validUuid}`,
+            reused: true,
+        })
+        expect(fetchMock).toHaveBeenCalledWith('./api/share.php', expect.objectContaining({method: 'POST'}))
+    })
+
+    afterEach(() => vi.unstubAllGlobals())
 })

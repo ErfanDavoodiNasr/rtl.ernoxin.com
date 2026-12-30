@@ -23,6 +23,7 @@ export function buildShareUrl(id: string, origin: string): string {
 export interface CreateShareResult {
     id: string
     url: string
+    reused: boolean
 }
 
 export async function createShare(content: string): Promise<CreateShareResult> {
@@ -35,13 +36,14 @@ export async function createShare(content: string): Promise<CreateShareResult> {
         const err = await res.json().catch(() => null) as { error?: string } | null
         throw new Error(err?.error || `HTTP ${res.status}`)
     }
-    const data = (await res.json()) as { id?: string; url?: string }
+    const data = (await res.json()) as { id?: string; url?: string; reused?: boolean }
     if (!isValidShareId(data.id)) {
         throw new Error('پاسخ نامعتبر از سرور اشتراک‌گذاری')
     }
     return {
         id: data.id,
         url: buildShareUrl(data.id, window.location.origin),
+        reused: data.reused === true,
     }
 }
 

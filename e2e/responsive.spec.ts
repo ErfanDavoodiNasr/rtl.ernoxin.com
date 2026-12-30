@@ -52,4 +52,37 @@ test.describe('responsive shell', () => {
             await expect(page.getByRole('menu')).toHaveCount(0)
         })
     }
+
+    test('share and report dialogs stay inside portrait and landscape screens', async ({page}) => {
+        await page.route('**/api/share.php', (route) => route.fulfill({
+            status: 201,
+            contentType: 'application/json',
+            body: JSON.stringify({id: '123e4567-e89b-42d3-a456-426614174000'}),
+        }))
+
+        for (const viewport of [{width: 320, height: 568}, {width: 568, height: 320}]) {
+            await page.setViewportSize(viewport)
+            await page.goto('/')
+            await page.getByRole('tab', {name: /ویرایش/}).click()
+            await page.locator('textarea.textarea').fill('# گزارش و اشتراک در صفحه کوچک')
+
+            await page.getByRole('button', {name: 'گزارش مشکل نمایش متن'}).click()
+            const report = page.getByRole('dialog', {name: 'گزارش مشکل نمایش'})
+            let box = await report.boundingBox()
+            expect(box).toBeTruthy()
+            expect(box!.x).toBeGreaterThanOrEqual(-1)
+            expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1)
+            await report.getByRole('button', {name: 'انصراف'}).click()
+
+            await page.getByRole('button', {name: /اشتراک/}).click()
+            const share = page.getByRole('dialog', {name: /لینک آماده/})
+            box = await share.boundingBox()
+            expect(box).toBeTruthy()
+            expect(box!.x).toBeGreaterThanOrEqual(-1)
+            expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1)
+            const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+            expect(overflow).toBeLessThanOrEqual(1)
+            await page.keyboard.press('Escape')
+        }
+    })
 })

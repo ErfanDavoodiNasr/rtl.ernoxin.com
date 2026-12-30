@@ -25,9 +25,11 @@ import {
 import {clearHistory, loadHistory, pushHistory, setHistoryLimitAndTrim,} from './utils/historyStore'
 import {insertClipboardText} from './utils/clipboardInsert'
 import {createShare, fetchSharedContent, getShareIdFromSearch} from './utils/shareUtils'
+import {createBugReport} from './utils/reportUtils'
 import './App.css'
 
 const MarkdownPreview = lazy(() => import('./components/MarkdownPreview'))
+const APP_VERSION = '1.5.0'
 
 
 type ViewMode = 'preview' | 'raw' | 'split'
@@ -103,6 +105,10 @@ export default function App() {
     const isSharedView = sharedId !== null
     const [text, setText] = useState(isSharedView ? '' : initialContent.text)
     const [isSharing, setIsSharing] = useState(false)
+    const [shareDialogUrl, setShareDialogUrl] = useState('')
+    const [shareWasReused, setShareWasReused] = useState(false)
+    const [isReportDialogOpen, setIsReportDialogOpen] = useState(false)
+    const [isReporting, setIsReporting] = useState(false)
     const [isSharedLoading, setIsSharedLoading] = useState(isSharedView)
     const [sharedError, setSharedError] = useState<string | null>(null)
     const [viewMode, setViewMode] = useState<ViewMode>('preview')
@@ -178,6 +184,84 @@ export default function App() {
         if (toastTimeoutRef.current) window.clearTimeout(toastTimeoutRef.current)
         toastTimeoutRef.current = window.setTimeout(() => setToast(null), 2200)
     }, [])
+
+    const handleShare = useCallback(async () => {
+        if (isSharing || isSharedView) return
+        const content = textRef.current
+        if (!content.trim()) {
+            showToast('ابتدا متنی برای اشتراک‌گذاری وارد کنید')
+            return
+        }
+
+        setIsSharing(true)
+        try {
+            const share = await createShare(content)
+            setShareWasReused(share.reused)
+            setShareDialogUrl(share.url)
+        } catch (err) {
+            showToast(err instanceof Error ? `خطا در اشتراک‌گذاری: ${err.message}` : 'خطا در اشتراک‌گذاری')
+        } finally {
+            setIsSharing(false)
+        }
+    }, [isSharing, isSharedView, showToast])
+
+    const handleCopyShareLink = useCallback(async () => {
+        if (!shareDialogUrl) return
+        try {
+            await navigator.clipboard.writeText(shareDialogUrl)
+            showToast('لینک اشتراک‌گذاری کپی شد')
+        } catch {
+            const input = document.createElement('textarea')
+            input.value = shareDialogUrl
+            input.setAttribute('readonly', '')
+            input.style.position = 'fixed'
+            input.style.opacity = '0'
+            document.body.appendChild(input)
+            input.select()
+            const copied = document.execCommand('copy')
+            input.remove()
+            showToast(copied ? 'لینک اشتراک‌گذاری کپی شد' : 'لینک را انتخاب و کپی کنید')
+        }
+    }, [shareDialogUrl, showToast])
+
+    const handleNativeShare = useCallback(async () => {
+        if (!shareDialogUrl) return
+        if (!navigator.share) {
+            showToast('از دکمهٔ کپی یا پیام‌رسان‌ها استفاده کنید')
+            return
+        }
+        try {
+            await navigator.share({title: 'متن اشتراک‌گذاری‌شده', url: shareDialogUrl})
+        } catch (err) {
+            if (err instanceof Error && err.name !== 'AbortError') {
+                showToast('اشتراک‌گذاری دستگاه انجام نشد')
+            }
+        }
+    }, [shareDialogUrl, showToast])
+
+    const handleSubmitBugReport = useCallback(async () => {
+        if (isReporting) return
+        const content = textRef.current
+        if (!content.trim()) {
+            showToast('برای گزارش، ابتدا یک متن در پیش‌نمایش قرار دهید')
+            return
+        }
+
+        setIsReporting(true)
+        try {
+            const {id} = await createBugReport(content, {
+                appVersion: APP_VERSION,
+                userAgent: navigator.userAgent,
+                viewport: `${window.innerWidth}x${window.innerHeight}`,
+            })
+            setIsReportDialogOpen(false)
+            showToast(`گزارش خطا ثبت شد · ${id.slice(0, 8)}`)
+        } catch (err) {
+            showToast(err instanceof Error ? `ثبت گزارش ناموفق بود: ${err.message}` : 'ثبت گزارش ناموفق بود')
+        } finally {
+            setIsReporting(false)
+        }
+    }, [isReporting, showToast])
 
     useEffect(() => {
         if (initialContent.truncated) {
@@ -561,13 +645,13 @@ export default function App() {
                 showToast('در حال ساخت فایل PDF...')
                 const result = await exportAsPdf(preview, 'light', 'document.pdf')
                 showToast(result.truncated
-                    ? 'فایل PDF دانلود شد، اما به‌خاطر طول سند ناقص است'
+                    ? 'ساخت PDF ناقص شد'
                     : 'فایل PDF دانلود شد')
             } else if (format === 'png') {
                 showToast('در حال ساخت تصویر...')
                 const result = await exportAsPng(preview, 'light')
-                showToast(result.truncated
-                    ? 'تصویر PNG دانلود شد، اما به‌خاطر طول سند ناقص است'
+                showToast(result.scaledDown
+                    ? 'تصویر کامل دانلود شد؛ به‌خاطر طول سند با وضوح کمتری ذخیره شد'
                     : 'تصویر PNG دانلود شد')
             }
         } catch (err) {
@@ -616,6 +700,8 @@ export default function App() {
                 setIsExportOpen(false)
                 setIsSettingsOpen(false)
                 setIsHistoryOpen(false)
+                setShareDialogUrl('')
+                setIsReportDialogOpen(false)
                 return
             }
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v' && document.activeElement !== textareaRef.current) {
@@ -849,38 +935,28 @@ export default function App() {
                         )}
                     </div>
 
-                    <button
+                    {!isSharedView && <button
                         type="button"
                         className="btn btn-ghost"
-                        onClick={() => {
-                            if (isSharing || isSharedView) return
-                            if (isEmpty) {
-                                showToast('ابتدا متنی برای اشتراک‌گذاری وارد کنید')
-                                return
-                            }
-                            setIsSharing(true)
-                            void createShare(text)
-                                .then(async ({url}) => {
-                                    try {
-                                        await navigator.clipboard.writeText(url)
-                                        showToast('لینک دائمی اشتراک‌گذاری کپی شد')
-                                    } catch {
-                                        showToast(`لینک ساخته شد: ${url}`)
-                                    }
-                                })
-                                .catch((err: unknown) => {
-                                    showToast(err instanceof Error ? `خطا در اشتراک‌گذاری: ${err.message}` : 'خطا در اشتراک‌گذاری')
-                                })
-                                .finally(() => setIsSharing(false))
-                        }}
-                        disabled={isSharing || isSharedView}
+                        onClick={() => void handleShare()}
+                        disabled={isSharing}
                         title={isEmpty
                             ? 'برای اشتراک‌گذاری ابتدا متن وارد کنید'
                             : 'ساخت لینک دائمی اشتراک‌گذاری (فقط خواندنی)'}
-                        style={isSharedView ? {display: 'none'} : undefined}
                     >
                         <ShareIcon/>
-                        <span className="btn-label">{isSharing ? 'در حال ارسال…' : 'اشتراک'}</span>
+                        <span className="btn-label">{isSharing ? 'در حال ساخت لینک…' : 'اشتراک'}</span>
+                    </button>}
+
+                    <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => setIsReportDialogOpen(true)}
+                        title="گزارش مشکل نمایش متن"
+                        aria-label="گزارش مشکل نمایش متن"
+                    >
+                        <BugIcon/>
+                        <span className="btn-label">گزارش خطا</span>
                     </button>
 
                     <div className="dropdown" ref={exportMenuRef}>
@@ -1079,6 +1155,69 @@ export default function App() {
                 )}
             </main>
 
+            {shareDialogUrl && <div
+                className="modal-backdrop"
+                onMouseDown={(event) => {
+                    if (event.target === event.currentTarget) setShareDialogUrl('')
+                }}
+            >
+                <section className="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title" dir="rtl">
+                    <button type="button" className="dialog-close" onClick={() => setShareDialogUrl('')} aria-label="بستن پنجره اشتراک‌گذاری">×</button>
+                    <div className="dialog-icon share-dialog-icon"><ShareIcon/></div>
+                    <h2 id="share-dialog-title">لینک آمادهٔ اشتراک‌گذاری است</h2>
+                    <p className="dialog-description">هر کسی این لینک را داشته باشد می‌تواند نسخهٔ فقط‌خواندنی متن را ببیند.</p>
+                    {shareWasReused && <p className="share-reused-note" role="status">
+                        این متن قبلاً اشتراک‌گذاری شده بود؛ همان لینک قبلی دوباره استفاده شد.
+                    </p>}
+                    <label className="share-link-label" htmlFor="share-link">لینک اشتراک‌گذاری</label>
+                    <input
+                        id="share-link"
+                        className="share-link-input"
+                        type="url"
+                        value={shareDialogUrl}
+                        readOnly
+                        onFocus={(event) => event.currentTarget.select()}
+                    />
+                    <div className="share-dialog-actions">
+                        <button type="button" className="btn btn-primary" onClick={() => void handleCopyShareLink()}>
+                            <CopyIcon/> کپی لینک
+                        </button>
+                        <button type="button" className="btn btn-secondary" onClick={() => void handleNativeShare()}>
+                            <ShareIcon/> اشتراک‌گذاری دستگاه
+                        </button>
+                    </div>
+                    <div className="share-social-actions" aria-label="اشتراک در شبکه‌های اجتماعی">
+                        <a href={`https://wa.me/?text=${encodeURIComponent(shareDialogUrl)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                        <a href={`https://t.me/share/url?url=${encodeURIComponent(shareDialogUrl)}`} target="_blank" rel="noopener noreferrer">Telegram</a>
+                        <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareDialogUrl)}`} target="_blank" rel="noopener noreferrer">Facebook</a>
+                    </div>
+                </section>
+            </div>}
+
+            {isReportDialogOpen && <div
+                className="modal-backdrop"
+                onMouseDown={(event) => {
+                    if (event.target === event.currentTarget && !isReporting) setIsReportDialogOpen(false)
+                }}
+            >
+                <section className="report-dialog" role="dialog" aria-modal="true" aria-labelledby="report-dialog-title" dir="rtl">
+                    <button type="button" className="dialog-close" onClick={() => !isReporting && setIsReportDialogOpen(false)} aria-label="بستن گزارش خطا">×</button>
+                    <div className="dialog-icon report-dialog-icon"><BugIcon/></div>
+                    <h2 id="report-dialog-title">گزارش مشکل نمایش</h2>
+                    <p className="dialog-description">متن فعلی، مشخصات مرورگر و اندازهٔ صفحه همراه گزارش ذخیره می‌شوند تا مدیر بتواند مشکل را بازتولید کند. پیش از ارسال، اطلاعات حساس را از سند پاک کنید.</p>
+                    <div className="report-content-preview" aria-label="متنی که همراه گزارش ارسال می‌شود">
+                        <strong>متن همراه گزارش</strong>
+                        <pre>{text || 'سند خالی است؛ برای گزارش محتوای خراب‌شده ابتدا متن را وارد کنید.'}</pre>
+                    </div>
+                    <div className="report-dialog-actions">
+                        <button type="button" className="btn btn-secondary" disabled={isReporting} onClick={() => setIsReportDialogOpen(false)}>انصراف</button>
+                        <button type="button" className="btn btn-primary" disabled={isReporting || !text.trim()} onClick={() => void handleSubmitBugReport()}>
+                            <BugIcon/>{isReporting ? 'در حال ثبت…' : 'ثبت گزارش'}
+                        </button>
+                    </div>
+                </section>
+            </div>}
+
             {saveWarning && (
                 <div className="save-warning" role="status" aria-live="polite">
                     {saveWarning}
@@ -1274,6 +1413,24 @@ function ShareIcon() {
             <circle cx="18" cy="19" r="3"/>
             <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
             <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+        </svg>
+    )
+}
+
+function CopyIcon() {
+    return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="8" y="8" width="13" height="13" rx="2"/>
+            <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>
+        </svg>
+    )
+}
+
+function BugIcon() {
+    return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M8 3l2 2M16 3l-2 2M9 5h6a2 2 0 0 1 2 2v11a5 5 0 0 1-10 0V7a2 2 0 0 1 2-2Z"/>
+            <path d="M3 9h4M17 9h4M3 15h4M17 15h4M10 10v1M14 10v1M10 15v1M14 15v1"/>
         </svg>
     )
 }

@@ -1,23 +1,4 @@
-async function blobToDataUrl(blob: Blob): Promise<string> {
-    const buffer = await blob.arrayBuffer()
-    const bytes = new Uint8Array(buffer)
-    let binary = ''
-    const chunk = 0x8000
-    for (let i = 0; i < bytes.length; i += chunk) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
-    }
-    return `data:${blob.type || 'application/octet-stream'};base64,${btoa(binary)}`
-}
-
-async function fetchAsDataUrl(url: string): Promise<string> {
-    // Vite inlines small font assets as data URLs in production builds. Fetching
-    // those URLs is blocked by the app's connect-src CSP; they are already
-    // self-contained and can be used directly.
-    if (url.startsWith('data:')) return url
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(`Failed to load asset: ${url}`)
-    return blobToDataUrl(await response.blob())
-}
+import {getExportFontData, loadExportFontGroup} from './exportFontData'
 
 async function fontFace(
     family: string,
@@ -27,7 +8,9 @@ async function fontFace(
     format: string,
     unicodeRange?: string,
 ): Promise<string> {
-    const dataUrl = await fetchAsDataUrl(url)
+    const filename = url.split('/').pop()?.split('?')[0] || url
+    const dataUrl = await getExportFontData(filename)
+    if (!dataUrl?.startsWith('data:')) throw new Error(`Embedded export font is missing: ${filename}`)
     return [
         '@font-face{',
         `font-family:'${family}';`,
@@ -56,46 +39,11 @@ const ARABIC_RANGE =
 const LATIN_RANGE =
     'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2212,U+2215,U+FEFF,U+FFFD'
 
-const KATEX_WOFF2 = [
-    'KaTeX_AMS-Regular.woff2',
-    'KaTeX_Caligraphic-Bold.woff2',
-    'KaTeX_Caligraphic-Regular.woff2',
-    'KaTeX_Fraktur-Bold.woff2',
-    'KaTeX_Fraktur-Regular.woff2',
-    'KaTeX_Main-Bold.woff2',
-    'KaTeX_Main-BoldItalic.woff2',
-    'KaTeX_Main-Italic.woff2',
-    'KaTeX_Main-Regular.woff2',
-    'KaTeX_Math-BoldItalic.woff2',
-    'KaTeX_Math-Italic.woff2',
-    'KaTeX_SansSerif-Bold.woff2',
-    'KaTeX_SansSerif-Italic.woff2',
-    'KaTeX_SansSerif-Regular.woff2',
-    'KaTeX_Script-Regular.woff2',
-    'KaTeX_Size1-Regular.woff2',
-    'KaTeX_Size2-Regular.woff2',
-    'KaTeX_Size3-Regular.woff2',
-    'KaTeX_Size4-Regular.woff2',
-    'KaTeX_Typewriter-Regular.woff2',
-]
-
 async function loadVazirmatnCss(): Promise<string> {
-    const arabic400 = new URL(
-        '../../node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-400-normal.woff2',
-        import.meta.url,
-    ).href
-    const latin400 = new URL(
-        '../../node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-400-normal.woff2',
-        import.meta.url,
-    ).href
-    const arabic700 = new URL(
-        '../../node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-700-normal.woff2',
-        import.meta.url,
-    ).href
-    const latin700 = new URL(
-        '../../node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-700-normal.woff2',
-        import.meta.url,
-    ).href
+    const arabic400 = 'vazirmatn-arabic-400-normal.woff2'
+    const latin400 = 'vazirmatn-latin-400-normal.woff2'
+    const arabic700 = 'vazirmatn-arabic-700-normal.woff2'
+    const latin700 = 'vazirmatn-latin-700-normal.woff2'
 
     return (
         await Promise.all([
@@ -138,72 +86,72 @@ async function loadFontsourceFamily(
     return faces.join('')
 }
 
-// Keep export font assets explicit. A templated new URL() here makes Vite emit
+// Keep export font filenames explicit. A templated asset URL makes Vite emit
 // every weight and language subset from every @fontsource package (25 MB+).
 const FONT_FILES: Record<string, Record<string, string>> = {
     inter: {
-        'latin-400': new URL('../../node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2', import.meta.url).href,
-        'latin-700': new URL('../../node_modules/@fontsource/inter/files/inter-latin-700-normal.woff2', import.meta.url).href,
+        'latin-400': 'inter-latin-400-normal.woff2',
+        'latin-700': 'inter-latin-700-normal.woff2',
     },
     roboto: {
-        'latin-400': new URL('../../node_modules/@fontsource/roboto/files/roboto-latin-400-normal.woff2', import.meta.url).href,
-        'latin-700': new URL('../../node_modules/@fontsource/roboto/files/roboto-latin-700-normal.woff2', import.meta.url).href,
+        'latin-400': 'roboto-latin-400-normal.woff2',
+        'latin-700': 'roboto-latin-700-normal.woff2',
     },
     'jetbrains-mono': {
-        'latin-400': new URL('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2', import.meta.url).href,
-        'latin-700': new URL('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2', import.meta.url).href,
+        'latin-400': 'jetbrains-mono-latin-400-normal.woff2',
+        'latin-700': 'jetbrains-mono-latin-700-normal.woff2',
     },
     'fira-code': {
-        'latin-400': new URL('../../node_modules/@fontsource/fira-code/files/fira-code-latin-400-normal.woff2', import.meta.url).href,
-        'latin-700': new URL('../../node_modules/@fontsource/fira-code/files/fira-code-latin-700-normal.woff2', import.meta.url).href,
+        'latin-400': 'fira-code-latin-400-normal.woff2',
+        'latin-700': 'fira-code-latin-700-normal.woff2',
     },
     outfit: {
-        'latin-400': new URL('../../node_modules/@fontsource/outfit/files/outfit-latin-400-normal.woff2', import.meta.url).href,
-        'latin-700': new URL('../../node_modules/@fontsource/outfit/files/outfit-latin-700-normal.woff2', import.meta.url).href,
+        'latin-400': 'outfit-latin-400-normal.woff2',
+        'latin-700': 'outfit-latin-700-normal.woff2',
     },
     amiri: {
-        'latin-400': new URL('../../node_modules/@fontsource/amiri/files/amiri-latin-400-normal.woff2', import.meta.url).href,
-        'latin-700': new URL('../../node_modules/@fontsource/amiri/files/amiri-latin-700-normal.woff2', import.meta.url).href,
-        'arabic-400': new URL('../../node_modules/@fontsource/amiri/files/amiri-arabic-400-normal.woff2', import.meta.url).href,
-        'arabic-700': new URL('../../node_modules/@fontsource/amiri/files/amiri-arabic-700-normal.woff2', import.meta.url).href,
+        'latin-400': 'amiri-latin-400-normal.woff2',
+        'latin-700': 'amiri-latin-700-normal.woff2',
+        'arabic-400': 'amiri-arabic-400-normal.woff2',
+        'arabic-700': 'amiri-arabic-700-normal.woff2',
     },
     cairo: {
-        'latin-400': new URL('../../node_modules/@fontsource/cairo/files/cairo-latin-400-normal.woff2', import.meta.url).href,
-        'latin-700': new URL('../../node_modules/@fontsource/cairo/files/cairo-latin-700-normal.woff2', import.meta.url).href,
-        'arabic-400': new URL('../../node_modules/@fontsource/cairo/files/cairo-arabic-400-normal.woff2', import.meta.url).href,
-        'arabic-700': new URL('../../node_modules/@fontsource/cairo/files/cairo-arabic-700-normal.woff2', import.meta.url).href,
+        'latin-400': 'cairo-latin-400-normal.woff2',
+        'latin-700': 'cairo-latin-700-normal.woff2',
+        'arabic-400': 'cairo-arabic-400-normal.woff2',
+        'arabic-700': 'cairo-arabic-700-normal.woff2',
     },
     'scheherazade-new': {
-        'latin-400': new URL('../../node_modules/@fontsource/scheherazade-new/files/scheherazade-new-latin-400-normal.woff2', import.meta.url).href,
-        'latin-700': new URL('../../node_modules/@fontsource/scheherazade-new/files/scheherazade-new-latin-700-normal.woff2', import.meta.url).href,
-        'arabic-400': new URL('../../node_modules/@fontsource/scheherazade-new/files/scheherazade-new-arabic-400-normal.woff2', import.meta.url).href,
-        'arabic-700': new URL('../../node_modules/@fontsource/scheherazade-new/files/scheherazade-new-arabic-700-normal.woff2', import.meta.url).href,
+        'latin-400': 'scheherazade-new-latin-400-normal.woff2',
+        'latin-700': 'scheherazade-new-latin-700-normal.woff2',
+        'arabic-400': 'scheherazade-new-arabic-400-normal.woff2',
+        'arabic-700': 'scheherazade-new-arabic-700-normal.woff2',
     },
     'noto-sans-arabic': {
-        'arabic-400': new URL('../../node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff2', import.meta.url).href,
-        'arabic-700': new URL('../../node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-700-normal.woff2', import.meta.url).href,
+        'arabic-400': 'noto-sans-arabic-arabic-400-normal.woff2',
+        'arabic-700': 'noto-sans-arabic-arabic-700-normal.woff2',
     },
     'noto-naskh-arabic': {
-        'arabic-400': new URL('../../node_modules/@fontsource/noto-naskh-arabic/files/noto-naskh-arabic-arabic-400-normal.woff2', import.meta.url).href,
-        'arabic-700': new URL('../../node_modules/@fontsource/noto-naskh-arabic/files/noto-naskh-arabic-arabic-700-normal.woff2', import.meta.url).href,
+        'arabic-400': 'noto-naskh-arabic-arabic-400-normal.woff2',
+        'arabic-700': 'noto-naskh-arabic-arabic-700-normal.woff2',
     },
     poppins: {
-        'latin-400': new URL('../../node_modules/@fontsource/poppins/files/poppins-latin-400-normal.woff2', import.meta.url).href,
-        'latin-700': new URL('../../node_modules/@fontsource/poppins/files/poppins-latin-700-normal.woff2', import.meta.url).href,
+        'latin-400': 'poppins-latin-400-normal.woff2',
+        'latin-700': 'poppins-latin-700-normal.woff2',
     },
     'plus-jakarta-sans': {
-        'latin-400': new URL('../../node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-400-normal.woff2', import.meta.url).href,
-        'latin-700': new URL('../../node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-700-normal.woff2', import.meta.url).href,
+        'latin-400': 'plus-jakarta-sans-latin-400-normal.woff2',
+        'latin-700': 'plus-jakarta-sans-latin-700-normal.woff2',
     },
     almarai: {
-        'arabic-400': new URL('../../node_modules/@fontsource/almarai/files/almarai-arabic-400-normal.woff2', import.meta.url).href,
-        'arabic-700': new URL('../../node_modules/@fontsource/almarai/files/almarai-arabic-700-normal.woff2', import.meta.url).href,
+        'arabic-400': 'almarai-arabic-400-normal.woff2',
+        'arabic-700': 'almarai-arabic-700-normal.woff2',
     },
     'readex-pro': {
-        'latin-400': new URL('../../node_modules/@fontsource/readex-pro/files/readex-pro-latin-400-normal.woff2', import.meta.url).href,
-        'latin-700': new URL('../../node_modules/@fontsource/readex-pro/files/readex-pro-latin-700-normal.woff2', import.meta.url).href,
-        'arabic-400': new URL('../../node_modules/@fontsource/readex-pro/files/readex-pro-arabic-400-normal.woff2', import.meta.url).href,
-        'arabic-700': new URL('../../node_modules/@fontsource/readex-pro/files/readex-pro-arabic-700-normal.woff2', import.meta.url).href,
+        'latin-400': 'readex-pro-latin-400-normal.woff2',
+        'latin-700': 'readex-pro-latin-700-normal.woff2',
+        'arabic-400': 'readex-pro-arabic-400-normal.woff2',
+        'arabic-700': 'readex-pro-arabic-700-normal.woff2',
     },
 }
 
@@ -255,12 +203,12 @@ async function loadReaderFontCss(typography: ReaderTypography): Promise<string> 
                 await loadOptionalLocalFont('Shabnam', [
                     {
                         weight: 400,
-                        url: new URL('../assets/fonts/Shabnam.woff2', import.meta.url).href,
+                        url: 'Shabnam.woff2',
                         format: 'woff2',
                     },
                     {
                         weight: 700,
-                        url: new URL('../assets/fonts/Shabnam-Bold.woff2', import.meta.url).href,
+                        url: 'Shabnam-Bold.woff2',
                         format: 'woff2',
                     },
                 ]),
@@ -271,12 +219,12 @@ async function loadReaderFontCss(typography: ReaderTypography): Promise<string> 
                 await loadOptionalLocalFont('Samim', [
                     {
                         weight: 400,
-                        url: new URL('../assets/fonts/Samim.woff2', import.meta.url).href,
+                        url: 'Samim.woff2',
                         format: 'woff2',
                     },
                     {
                         weight: 700,
-                        url: new URL('../assets/fonts/Samim-Bold.woff2', import.meta.url).href,
+                        url: 'Samim-Bold.woff2',
                         format: 'woff2',
                     },
                 ]),
@@ -287,12 +235,12 @@ async function loadReaderFontCss(typography: ReaderTypography): Promise<string> 
                 await loadOptionalLocalFont('Sahel', [
                     {
                         weight: 400,
-                        url: new URL('../assets/fonts/Sahel.woff2', import.meta.url).href,
+                        url: 'Sahel.woff2',
                         format: 'woff2',
                     },
                     {
                         weight: 700,
-                        url: new URL('../assets/fonts/Sahel-Bold.woff2', import.meta.url).href,
+                        url: 'Sahel-Bold.woff2',
                         format: 'woff2',
                     },
                 ]),
@@ -303,7 +251,7 @@ async function loadReaderFontCss(typography: ReaderTypography): Promise<string> 
                 await loadOptionalLocalFont('Lalezar', [
                     {
                         weight: 400,
-                        url: new URL('../assets/fonts/Lalezar.ttf', import.meta.url).href,
+                        url: 'Lalezar.ttf',
                         format: 'truetype',
                     },
                 ]),
@@ -323,16 +271,8 @@ async function loadReaderFontCss(typography: ReaderTypography): Promise<string> 
 }
 
 async function loadKatexCssOffline(): Promise<string> {
-    const [{default: katexCssRaw}, fontEntries] = await Promise.all([
-        import('katex/dist/katex.min.css?raw'),
-        Promise.all(
-            KATEX_WOFF2.map(async (file) => {
-                const url = new URL(`../../node_modules/katex/dist/fonts/${file}`, import.meta.url).href
-                return [file, await fetchAsDataUrl(url)] as const
-            }),
-        ),
-    ])
-    const dataUrls = Object.fromEntries(fontEntries)
+    const [{default: katexCssRaw}] = await Promise.all([import('katex/dist/katex.min.css?raw')])
+    const dataUrls = await loadExportFontGroup('katex')
 
     return katexCssRaw.replace(/url\((['"]?)([^)'"]+)\1\)/g, (_full, _q: string, raw: string) => {
         const file = raw.replace(/^\.\//, '').split('/').pop() || raw
