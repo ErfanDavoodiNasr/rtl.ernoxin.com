@@ -97,6 +97,7 @@ test.describe('editor actions', () => {
                 },
             })
         })
+        await page.getByRole('button', {name: /ابزارها/}).click()
         await page.getByRole('button', {name: /جایگذاری/}).click()
         await expect(editor).toHaveValue('ABCXYZDEF')
 
@@ -113,11 +114,13 @@ test.describe('editor actions', () => {
 
     test('history limit preference survives reload', async ({page}) => {
         await page.goto('/')
+        await page.getByRole('button', {name: /ابزارها/}).click()
         await page.getByRole('button', {name: /تاریخچه/}).click()
         const input = page.locator('.history-popover input[type="number"]')
         await input.fill('200')
         await expect(page.locator('.settings-value')).toContainText('200')
         await page.reload()
+        await page.getByRole('button', {name: /ابزارها/}).click()
         await page.getByRole('button', {name: /تاریخچه/}).click()
         await expect(page.locator('.history-popover input[type="number"]')).toHaveValue('200')
     })

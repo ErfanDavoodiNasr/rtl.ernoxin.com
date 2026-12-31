@@ -96,6 +96,7 @@ test.describe('read only sharing', () => {
         await page.getByRole('tab', {name: /ویرایش/}).click()
         const source = '# ماتریس مشکل‌دار\n\nمتن ترکیبی RTL و ISO 8283 / A→B'
         await page.locator('textarea.textarea').fill(source)
+        await page.getByRole('button', {name: /ابزارها/}).click()
         await page.getByRole('button', {name: 'گزارش مشکل نمایش متن'}).click()
 
         const dialog = page.getByRole('dialog', {name: 'گزارش مشکل نمایش'})
@@ -116,6 +117,7 @@ test.describe('read only sharing', () => {
         await page.goto('/')
         await page.getByRole('tab', {name: /ویرایش/}).click()
         await page.locator('textarea.textarea').fill('# گزارش آزمایشی')
+        await page.getByRole('button', {name: /ابزارها/}).click()
         await page.getByRole('button', {name: 'گزارش مشکل نمایش متن'}).click()
         const dialog = page.getByRole('dialog', {name: 'گزارش مشکل نمایش'})
         await dialog.getByRole('button', {name: 'ثبت گزارش'}).click()

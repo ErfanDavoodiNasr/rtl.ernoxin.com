@@ -4,6 +4,7 @@ coverage/
 test-results/
 playwright-report/
 blob-report/
+ui-review/
 e2e/*-snapshots/
 TEST_MATRIX.md
 *.zip

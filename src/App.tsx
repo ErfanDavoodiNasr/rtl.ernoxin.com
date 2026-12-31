@@ -29,7 +29,7 @@ import {createBugReport} from './utils/reportUtils'
 import './App.css'
 
 const MarkdownPreview = lazy(() => import('./components/MarkdownPreview'))
-const APP_VERSION = '1.5.0'
+const APP_VERSION = '1.6.0'
 
 
 type ViewMode = 'preview' | 'raw' | 'split'
@@ -119,6 +119,7 @@ export default function App() {
     const [isExporting, setIsExporting] = useState(false)
     const [isSettingsOpen, setIsSettingsOpen] = useState(false)
     const [isHistoryOpen, setIsHistoryOpen] = useState(false)
+    const [isToolsOpen, setIsToolsOpen] = useState(false)
     const [readerSettings, setReaderSettings] = useState<ReaderSettings>(loadReaderSettings)
     const [historyLimit, setHistoryLimit] = useState(loadHistoryLimit)
     const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([])
@@ -128,6 +129,9 @@ export default function App() {
     const exportMenuRef = useRef<HTMLDivElement>(null)
     const settingsPopoverRef = useRef<HTMLDivElement>(null)
     const historyMenuRef = useRef<HTMLDivElement>(null)
+    const toolsDropdownRef = useRef<HTMLDivElement>(null)
+    const modalRef = useRef<HTMLElement>(null)
+    const modalReturnFocusRef = useRef<HTMLElement | null>(null)
     const activeScrollRef = useRef<'textarea' | 'preview' | null>(null)
     const isProgrammaticScrollRef = useRef(false)
     const scrollTimeoutRef = useRef<number | null>(null)
@@ -419,11 +423,53 @@ export default function App() {
             if (historyMenuRef.current && !historyMenuRef.current.contains(target)) {
                 setIsHistoryOpen(false)
             }
+            if (toolsDropdownRef.current && !toolsDropdownRef.current.contains(target)) {
+                setIsToolsOpen(false)
+            }
         }
 
         document.addEventListener('mousedown', handleClickOutside)
         return () => document.removeEventListener('mousedown', handleClickOutside)
     }, [])
+
+    const isModalOpen = Boolean(shareDialogUrl) || isReportDialogOpen
+
+    useEffect(() => {
+        if (!isModalOpen) {
+            modalReturnFocusRef.current?.focus()
+            modalReturnFocusRef.current = null
+            return
+        }
+
+        const dialog = modalRef.current
+        if (!dialog) return
+        const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ))
+        focusable()[0]?.focus()
+
+        function keepFocusInside(event: KeyboardEvent) {
+            if (event.key !== 'Tab' || !dialog) return
+            const items = focusable()
+            if (items.length === 0) {
+                event.preventDefault()
+                dialog.focus()
+                return
+            }
+            const first = items[0]
+            const last = items[items.length - 1]
+            if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+                event.preventDefault()
+                last.focus()
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault()
+                first.focus()
+            }
+        }
+
+        document.addEventListener('keydown', keepFocusInside)
+        return () => document.removeEventListener('keydown', keepFocusInside)
+    }, [isModalOpen])
 
     const handleTextareaScroll = useCallback(() => {
         if (viewMode !== 'split' || !textareaRef.current || !previewContentRef.current) return
@@ -698,10 +744,11 @@ export default function App() {
         function handleKeyDown(e: KeyboardEvent) {
             if (e.key === 'Escape') {
                 setIsExportOpen(false)
+                setIsToolsOpen(false)
                 setIsSettingsOpen(false)
                 setIsHistoryOpen(false)
                 setShareDialogUrl('')
-                setIsReportDialogOpen(false)
+                if (!isReporting) setIsReportDialogOpen(false)
                 return
             }
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v' && document.activeElement !== textareaRef.current) {
@@ -717,7 +764,7 @@ export default function App() {
 
         window.addEventListener('keydown', handleKeyDown)
         return () => window.removeEventListener('keydown', handleKeyDown)
-    }, [handlePaste])
+    }, [handlePaste, isReporting])
 
     const renderInputPanel = (
         <section
@@ -808,10 +855,90 @@ export default function App() {
             <header className="header">
                 <div className="header-brand">
                     <Logo size={44}/>
-                    <h1>نمایشگر فارسی ارنوکسین</h1>
+                    <div className="header-brand-copy">
+                        <h1>نمایشگر فارسی ارنوکسین</h1>
+                        <span>نوشتن، خواندن و خروجی گرفتن از Markdown</span>
+                    </div>
                 </div>
 
                 <div className="header-actions">
+                    {!isSharedView && <button
+                        type="button"
+                        className="btn btn-primary btn-share"
+                        onClick={(event) => { modalReturnFocusRef.current = event.currentTarget; void handleShare() }}
+                        disabled={isSharing}
+                        title={isEmpty
+                            ? 'برای اشتراک‌گذاری ابتدا متن وارد کنید'
+                            : 'ساخت لینک دائمی اشتراک‌گذاری (فقط خواندنی)'}
+                    >
+                        <ShareIcon/>
+                        <span className="btn-label">{isSharing ? 'در حال ساخت لینک…' : 'اشتراک'}</span>
+                    </button>}
+                    <div className="dropdown" ref={exportMenuRef}>
+                        <button
+                            type="button"
+                            className="btn btn-secondary btn-export"
+                            onClick={() => setIsExportOpen((prev) => !prev)}
+                            disabled={isEmpty || isExporting || isPreviewStale}
+                            aria-expanded={isExportOpen}
+                            aria-haspopup="menu"
+                            title={
+                                isPreviewStale
+                                    ? 'پیش‌نمایش در حال به‌روزرسانی است'
+                                    : isExporting
+                                        ? 'در حال آماده‌سازی خروجی...'
+                                        : 'خروجی و دانلود'
+                            }
+                        >
+                            <DownloadIcon/>
+                            <span className="btn-label">خروجی</span>
+                            <ChevronDownIcon/>
+                        </button>
+                        {isExportOpen && (
+                            <div className="dropdown-menu" role="menu">
+                                <button type="button" className="dropdown-item" onClick={() => void handleExport('md')}>
+                                    <FileTextIcon/>
+                                    <span>فایل Markdown (.md)</span>
+                                </button>
+                                <button type="button" className="dropdown-item"
+                                        onClick={() => void handleExport('html')}>
+                                    <CodeIcon/>
+                                    <span>فایل وب آفلاین (.html)</span>
+                                </button>
+                                <button type="button" className="dropdown-item"
+                                        onClick={() => void handleExport('pdf')}>
+                                    <PdfIcon/>
+                                    <span>سند PDF (.pdf)</span>
+                                </button>
+                                <button type="button" className="dropdown-item"
+                                        onClick={() => void handleExport('png')}>
+                                    <ImageIcon/>
+                                    <span>تصویر PNG (.png)</span>
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                    <div className="dropdown tools-dropdown" ref={toolsDropdownRef}>
+                        <button
+                            type="button"
+                            className="btn btn-ghost btn-tools"
+                            onClick={() => {
+                                setIsToolsOpen((open) => !open)
+                                setIsSettingsOpen(false)
+                                setIsHistoryOpen(false)
+                            }}
+                            aria-expanded={isToolsOpen}
+                            aria-controls="utility-tools"
+                        >
+                            <MoreIcon/>
+                            <span>ابزارها</span>
+                            <ChevronDownIcon/>
+                        </button>
+                        {isToolsOpen && <div className="tools-panel" id="utility-tools" role="region" aria-label="ابزارهای بیشتر">
+                            <div className="tools-panel-heading">
+                                <strong>ابزارهای بیشتر</strong>
+                                <span>تنظیم محیط کار و مدیریت سند</span>
+                            </div>
                     <div className="dropdown" ref={settingsPopoverRef}>
                         <button
                             type="button"
@@ -935,23 +1062,12 @@ export default function App() {
                         )}
                     </div>
 
-                    {!isSharedView && <button
-                        type="button"
-                        className="btn btn-ghost"
-                        onClick={() => void handleShare()}
-                        disabled={isSharing}
-                        title={isEmpty
-                            ? 'برای اشتراک‌گذاری ابتدا متن وارد کنید'
-                            : 'ساخت لینک دائمی اشتراک‌گذاری (فقط خواندنی)'}
-                    >
-                        <ShareIcon/>
-                        <span className="btn-label">{isSharing ? 'در حال ساخت لینک…' : 'اشتراک'}</span>
-                    </button>}
+
 
                     <button
                         type="button"
                         className="btn btn-ghost"
-                        onClick={() => setIsReportDialogOpen(true)}
+                        onClick={(event) => { modalReturnFocusRef.current = event.currentTarget; setIsToolsOpen(false); setIsReportDialogOpen(true) }}
                         title="گزارش مشکل نمایش متن"
                         aria-label="گزارش مشکل نمایش متن"
                     >
@@ -959,50 +1075,7 @@ export default function App() {
                         <span className="btn-label">گزارش خطا</span>
                     </button>
 
-                    <div className="dropdown" ref={exportMenuRef}>
-                        <button
-                            type="button"
-                            className="btn btn-ghost"
-                            onClick={() => setIsExportOpen((prev) => !prev)}
-                            disabled={isEmpty || isExporting || isPreviewStale}
-                            aria-expanded={isExportOpen}
-                            aria-haspopup="menu"
-                            title={
-                                isPreviewStale
-                                    ? 'پیش‌نمایش در حال به‌روزرسانی است'
-                                    : isExporting
-                                        ? 'در حال آماده‌سازی خروجی...'
-                                        : 'خروجی و دانلود'
-                            }
-                        >
-                            <DownloadIcon/>
-                            <span className="btn-label">خروجی</span>
-                            <ChevronDownIcon/>
-                        </button>
-                        {isExportOpen && (
-                            <div className="dropdown-menu" role="menu">
-                                <button type="button" className="dropdown-item" onClick={() => void handleExport('md')}>
-                                    <FileTextIcon/>
-                                    <span>فایل Markdown (.md)</span>
-                                </button>
-                                <button type="button" className="dropdown-item"
-                                        onClick={() => void handleExport('html')}>
-                                    <CodeIcon/>
-                                    <span>فایل وب آفلاین (.html)</span>
-                                </button>
-                                <button type="button" className="dropdown-item"
-                                        onClick={() => void handleExport('pdf')}>
-                                    <PdfIcon/>
-                                    <span>سند PDF (.pdf)</span>
-                                </button>
-                                <button type="button" className="dropdown-item"
-                                        onClick={() => void handleExport('png')}>
-                                    <ImageIcon/>
-                                    <span>تصویر PNG (.png)</span>
-                                </button>
-                            </div>
-                        )}
-                    </div>
+
                     <button
                         type="button"
                         className="btn btn-theme"
@@ -1011,6 +1084,7 @@ export default function App() {
                         aria-label={theme === 'dark' ? 'تغییر به تم روشن' : 'تغییر به تم تاریک'}
                     >
                         {theme === 'dark' ? <SunIcon/> : <MoonIcon/>}
+                        <span>{theme === 'dark' ? 'تم روشن' : 'تم تاریک'}</span>
                     </button>
                     {!isSharedView && <div className="dropdown" ref={historyMenuRef}>
                         <button
@@ -1096,6 +1170,8 @@ export default function App() {
                         <PasteIcon/>
                         <span className="btn-label">جایگذاری</span>
                     </button>
+                        </div>}
+                    </div>
                 </div>
             </header>
 
@@ -1161,7 +1237,7 @@ export default function App() {
                     if (event.target === event.currentTarget) setShareDialogUrl('')
                 }}
             >
-                <section className="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title" dir="rtl">
+                <section ref={modalRef} tabIndex={-1} className="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title" dir="rtl">
                     <button type="button" className="dialog-close" onClick={() => setShareDialogUrl('')} aria-label="بستن پنجره اشتراک‌گذاری">×</button>
                     <div className="dialog-icon share-dialog-icon"><ShareIcon/></div>
                     <h2 id="share-dialog-title">لینک آمادهٔ اشتراک‌گذاری است</h2>
@@ -1200,7 +1276,7 @@ export default function App() {
                     if (event.target === event.currentTarget && !isReporting) setIsReportDialogOpen(false)
                 }}
             >
-                <section className="report-dialog" role="dialog" aria-modal="true" aria-labelledby="report-dialog-title" dir="rtl">
+                <section ref={modalRef} tabIndex={-1} className="report-dialog" role="dialog" aria-modal="true" aria-labelledby="report-dialog-title" dir="rtl">
                     <button type="button" className="dialog-close" onClick={() => !isReporting && setIsReportDialogOpen(false)} aria-label="بستن گزارش خطا">×</button>
                     <div className="dialog-icon report-dialog-icon"><BugIcon/></div>
                     <h2 id="report-dialog-title">گزارش مشکل نمایش</h2>
@@ -1275,6 +1351,17 @@ function HistoryIcon() {
             <path d="M3 12a9 9 0 1 0 3-6.7"/>
             <polyline points="3 4 3 9 8 9"/>
             <polyline points="12 7 12 12 16 14"/>
+        </svg>
+    )
+}
+
+function MoreIcon() {
+    return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="5" cy="12" r="1"/>
+            <circle cx="12" cy="12" r="1"/>
+            <circle cx="19" cy="12" r="1"/>
         </svg>
     )
 }
