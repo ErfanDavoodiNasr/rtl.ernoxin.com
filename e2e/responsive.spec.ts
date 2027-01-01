@@ -153,6 +153,21 @@ test.describe('responsive shell', () => {
                 await themeButton.click()
             }
             await expect(page.locator('html')).toHaveAttribute('data-theme', expectedTheme)
+            await expect.poll(async () => page.locator('.btn-primary').first().evaluate((button) => {
+                const root = getComputedStyle(document.documentElement)
+                const buttonStyle = getComputedStyle(button)
+                const resolveColor = (value: string) => {
+                    const probe = document.createElement('span')
+                    probe.style.color = value
+                    document.body.append(probe)
+                    const resolved = getComputedStyle(probe).color
+                    probe.remove()
+                    return resolved
+                }
+
+                return buttonStyle.backgroundColor === resolveColor(root.getPropertyValue('--accent'))
+                    && buttonStyle.color === resolveColor(root.getPropertyValue('--accent-contrast'))
+            })).toBe(true)
 
             const palette = await page.evaluate(() => {
                 const parseColor = (value: string): [number, number, number] => {
