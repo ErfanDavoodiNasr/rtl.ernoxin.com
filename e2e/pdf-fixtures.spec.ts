@@ -46,7 +46,6 @@ test.describe('PDF fixture size gate', () => {
     }
 
     test('exports long prose and a table across page boundaries without losing the last rows', async ({page}) => {
-        test.skip(test.info().project.name !== 'chromium', 'Long raster pagination is exercised in Chromium')
         test.setTimeout(180_000)
         const paragraphs = Array.from({length: 65}, (_, index) =>
             `## بخش ${index + 1}\n\nاین پاراگراف آزمایشی برای بررسی صفحه‌بندی سند است. شناسهٔ پروتکل A-${index + 1}/β باید کنار فارسی خوانا بماند و خط‌ها نباید از وسط بریده شوند. ` +

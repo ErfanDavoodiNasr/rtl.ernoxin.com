@@ -1,58 +1,73 @@
-name: Release
+name: Build and Release
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_run:
+    workflows: ['Tests']
+    types: [completed]
 
 permissions:
   contents: write
 
 jobs:
-  build-and-release:
+  build-release:
+    name: Build rtl.zip after successful tests
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      (github.event.workflow_run.head_branch == 'master' || startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
-      - name: Checkout
+      - name: Checkout tested commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Test
-        run: npm run test
-
       - name: Generate og-image
         run: npm run og-image
 
-      - name: Build
+      - name: Build production site
         run: npm run build
 
-      - name: Create rtl.zip
+      - name: Package and validate cPanel archive
         run: |
           cd dist
-          zip -r ../rtl.zip .
-          cd ..
+          zip -qr "$GITHUB_WORKSPACE/rtl.zip" .
+          cd "$GITHUB_WORKSPACE"
+          unzip -t rtl.zip
           mkdir -p /tmp/rtl-release-check
           unzip -q -o rtl.zip -d /tmp/rtl-release-check
           test -f /tmp/rtl-release-check/index.html
           test -f /tmp/rtl-release-check/.htaccess
+          test -f /tmp/rtl-release-check/api/share.php
+          test -f /tmp/rtl-release-check/reports/.htaccess
           grep -q 'src="./assets/' /tmp/rtl-release-check/index.html
 
-      - name: Publish GitHub Release
+      - name: Upload master build artifact
+        if: github.event.workflow_run.head_branch == 'master'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rtl-master-${{ github.event.workflow_run.head_sha }}
+          path: rtl.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish versioned GitHub Release
+        if: startsWith(github.event.workflow_run.head_branch, 'v')
         uses: softprops/action-gh-release@v2
         with:
-          name: ${{ github.ref_name }}
-          tag_name: ${{ github.ref_name }}
+          name: ${{ github.event.workflow_run.head_branch }}
+          tag_name: ${{ github.event.workflow_run.head_branch }}
           files: rtl.zip
           generate_release_notes: true
         env:

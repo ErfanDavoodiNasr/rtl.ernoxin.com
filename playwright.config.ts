@@ -9,7 +9,7 @@ export default defineConfig({
     testIgnore: ['**/._*', '**/._*.ts'],
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
-    retries: process.env.CI ? 1 : 0,
+    retries: 0,
     reporter: 'list',
     use: {
         baseURL,

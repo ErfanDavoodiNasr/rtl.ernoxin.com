@@ -12,6 +12,12 @@ npm run dev:safe
 
 → [http://localhost:3000](http://localhost:3000)
 
+## CI و انتشار
+
+- هر push روی `master` ابتدا lint، typecheck، تست‌های واحد و endpoint واقعی PHP و E2Eهای Chromium، Firefox، WebKit و موبایل را اجرا می‌کند. هر شکست، skip، todo یا retry نتیجه را ناموفق می‌کند.
+- پس از موفقیت همهٔ تست‌ها، workflow دوم پروژه را build می‌کند و `rtl.zip` را به‌عنوان artifact قابل‌دانلود در GitHub Actions می‌گذارد.
+- برای انتشار نسخه‌دار، tag با قالب `v*` push می‌شود. همان تست کامل ابتدا روی tag اجرا می‌شود و بعد zip به GitHub Release پیوست می‌شود.
+
 ## دیپلوی روی cPanel
 
 1. برو [Releases](https://github.com/ErfanDavoodiNasr/rtl.ernoxin.com/releases) و **`rtl.zip`** آخرین نسخه را دانلود کن

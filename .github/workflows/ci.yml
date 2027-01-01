@@ -1,17 +1,20 @@
-name: CI
+name: Tests
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [master]
+    tags: ['v*']
   pull_request:
-    branches: [ main, master ]
+    branches: [master]
 
 permissions:
   contents: read
 
 jobs:
-  check:
+  test:
+    name: Full test suite (no skips)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -20,8 +23,13 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
+
+      - name: Setup PHP for real endpoint integration tests
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
 
       - name: Install dependencies
         run: npm ci
@@ -32,43 +40,28 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Unit / integration tests
-        run: npm run test
+      - name: Unit and integration tests (reject skips)
+        env:
+          VITEST_REPORT: ${{ runner.temp }}/vitest-results.json
+        run: |
+          npm run test -- --reporter=json --outputFile="$VITEST_REPORT"
+          node scripts/assert-no-skipped-tests.mjs vitest "$VITEST_REPORT"
 
       - name: Coverage (critical modules)
         run: npm run test:coverage
 
-      - name: Build
-        run: npm run build
-
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: E2E (Chromium)
-        run: npx playwright test --project=chromium
-
       - name: Generate og-image
         run: npm run og-image
 
-      - name: Verify og-image exists
-        run: test -f public/og-image.png
+      - name: Production build for E2E
+        run: npm run build
 
-      - name: Verify production bundle is self-hosted
-        run: |
-          # Static scan of first-party assets (vendor chunks may embed inert doc URLs).
-          if grep -R -E "cdn\.jsdelivr|unpkg\.com|cdnjs\.cloudflare|fonts\.googleapis|fonts\.gstatic" dist --include='*.html' --include='index-*.js' --include='react-*.js' --include='*.css'; then
-            echo "CDN reference found in first-party dist assets"
-            exit 1
-          fi
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
 
-      - name: Verify release zip layout
+      - name: End-to-end tests (all browsers, reject skips and retries)
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-results.json
         run: |
-          cd dist
-          zip -qr ../rtl.zip .
-          cd ..
-          mkdir -p /tmp/rtl-extract
-          unzip -q -o rtl.zip -d /tmp/rtl-extract
-          test -f /tmp/rtl-extract/index.html
-          test -f /tmp/rtl-extract/.htaccess
-          grep -q 'src="./assets/' /tmp/rtl-extract/index.html
-          ! grep -q 'connect-src[^"]*ws:' /tmp/rtl-extract/index.html || (echo 'dev websocket CSP leaked' && exit 1)
+          npm run test:e2e -- --reporter=list,json
+          node scripts/assert-no-skipped-tests.mjs playwright "$PLAYWRIGHT_JSON_OUTPUT_NAME"

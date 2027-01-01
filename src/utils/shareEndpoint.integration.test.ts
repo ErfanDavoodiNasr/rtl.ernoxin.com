@@ -12,11 +12,13 @@ const dockerPhpAvailable = !phpAvailable &&
     spawnSync('docker', ['info'], {stdio: 'ignore', timeout: 3_000}).status === 0 &&
     spawnSync('docker', ['image', 'inspect', 'php:8.2-cli'], {stdio: 'ignore', timeout: 3_000}).status === 0
 const phpRuntime = phpAvailable ? 'php' : dockerPhpAvailable ? 'docker' : null
-const integration = phpRuntime ? describe : describe.skip
+if (!phpRuntime) {
+    throw new Error('PHP endpoint integration tests require PHP 8.2+ or Docker with php:8.2-cli available')
+}
 
 type ShareResponse = {id?: string; reused?: boolean; error?: string}
 
-integration('share endpoint content de-duplication (PHP integration)', () => {
+describe('share endpoint content de-duplication (PHP integration)', () => {
     let rootDir = ''
     let port = 0
     let server: ChildProcess | undefined
