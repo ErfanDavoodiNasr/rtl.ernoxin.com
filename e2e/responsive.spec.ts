@@ -141,4 +141,76 @@ test.describe('responsive shell', () => {
             await page.keyboard.press('Escape')
         }
     })
+
+    test('light and dark themes use a calm blue accent with readable text contrast', async ({page}) => {
+        await page.goto('/')
+        await page.getByRole('button', {name: /ابزارها/}).click()
+
+        const themeButton = page.locator('.tools-panel .btn-theme')
+        for (const expectedTheme of ['light', 'dark'] as const) {
+            const currentTheme = await page.locator('html').getAttribute('data-theme')
+            if (currentTheme !== expectedTheme) {
+                await themeButton.click()
+            }
+            await expect(page.locator('html')).toHaveAttribute('data-theme', expectedTheme)
+
+            const palette = await page.evaluate(() => {
+                const parseColor = (value: string): [number, number, number] => {
+                    const color = value.trim()
+                    const hex = color.match(/^#([\da-f]{3}|[\da-f]{6})$/i)
+                    if (hex) {
+                        const digits = hex[1].length === 3
+                            ? [...hex[1]].map((digit) => `${digit}${digit}`).join('')
+                            : hex[1]
+                        return [0, 2, 4].map((index) => Number.parseInt(digits.slice(index, index + 2), 16)) as [number, number, number]
+                    }
+
+                    const rgb = color.match(/^rgba?\(([^)]+)\)$/i)
+                    if (rgb) {
+                        return rgb[1].split(',').slice(0, 3).map((channel) => Number.parseFloat(channel.trim())) as [number, number, number]
+                    }
+                    throw new Error(`Unsupported computed color: ${color}`)
+                }
+                const luminance = ([red, green, blue]: [number, number, number]) => {
+                    const linear = (channel: number) => {
+                        const normalized = channel / 255
+                        return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4
+                    }
+                    return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+                }
+                const contrast = (foreground: [number, number, number], background: [number, number, number]) => {
+                    const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a)
+                    return (values[0] + 0.05) / (values[1] + 0.05)
+                }
+
+                const root = getComputedStyle(document.documentElement)
+                const base = parseColor(root.getPropertyValue('--bg-base'))
+                const surface = parseColor(root.getPropertyValue('--bg-surface'))
+                const primary = parseColor(root.getPropertyValue('--text-primary'))
+                const secondary = parseColor(root.getPropertyValue('--text-secondary'))
+                const accent = parseColor(root.getPropertyValue('--accent'))
+                const button = document.querySelector<HTMLElement>('.btn-primary')
+                if (!button) throw new Error('Primary action is missing')
+                const buttonStyle = getComputedStyle(button)
+
+                return {
+                    accent,
+                    backgroundLuminance: luminance(base),
+                    primaryContrast: contrast(primary, surface),
+                    secondaryContrast: contrast(secondary, surface),
+                    buttonContrast: contrast(parseColor(buttonStyle.color), parseColor(buttonStyle.backgroundColor)),
+                }
+            })
+
+            expect(palette.accent[2], `${expectedTheme} accent should be blue, not green`).toBeGreaterThan(palette.accent[1])
+            if (expectedTheme === 'light') {
+                expect(palette.backgroundLuminance, 'light theme background luminance').toBeGreaterThan(0.8)
+            } else {
+                expect(palette.backgroundLuminance, 'dark theme background luminance').toBeLessThan(0.02)
+            }
+            expect(palette.primaryContrast, `${expectedTheme} primary text contrast`).toBeGreaterThanOrEqual(7)
+            expect(palette.secondaryContrast, `${expectedTheme} secondary text contrast`).toBeGreaterThanOrEqual(4.5)
+            expect(palette.buttonContrast, `${expectedTheme} primary action contrast`).toBeGreaterThanOrEqual(4.5)
+        }
+    })
 })

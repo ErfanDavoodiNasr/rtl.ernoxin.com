@@ -203,7 +203,7 @@
 
 .btn-primary {
     background: var(--accent);
-    color: #082018;
+    color: var(--accent-contrast);
     padding: 0.625rem 1.25rem;
     border-radius: var(--radius-sm);
     font-weight: 600;
@@ -1356,7 +1356,7 @@
     place-items: center;
     padding: calc(1rem + var(--safe-top)) calc(1rem + var(--safe-right)) calc(1rem + var(--safe-bottom)) calc(1rem + var(--safe-left));
     overflow-y: auto;
-    background: rgba(7, 13, 10, 0.68);
+    background: rgba(9, 15, 24, 0.68);
     backdrop-filter: blur(10px) saturate(0.8);
     animation: modal-backdrop-in 0.18s ease-out;
 }

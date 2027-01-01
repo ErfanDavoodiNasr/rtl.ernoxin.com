@@ -29,7 +29,7 @@ import {createBugReport} from './utils/reportUtils'
 import './App.css'
 
 const MarkdownPreview = lazy(() => import('./components/MarkdownPreview'))
-const APP_VERSION = '1.6.0'
+const APP_VERSION = '1.6.1'
 
 
 type ViewMode = 'preview' | 'raw' | 'split'
