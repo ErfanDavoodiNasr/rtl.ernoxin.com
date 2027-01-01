@@ -120,10 +120,13 @@ test.describe('scroll over document text', () => {
         await preview.evaluate((el) => {
             el.scrollTop = 0
         })
+        await expect.poll(async () => preview.evaluate((el) => el.scrollTop)).toBe(0)
         const box = await preview.boundingBox()
         expect(box).toBeTruthy()
         await page.mouse.move(box!.x + box!.width / 2, box!.y + 60)
-        await page.mouse.wheel(0, 500)
+        for (let i = 0; i < 8; i++) {
+            await page.mouse.wheel(0, 400)
+        }
         await expect.poll(async () => preview.evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
     })
 
